@@ -4,7 +4,7 @@ from rest_framework import serializers
 from api.models import ParametreSysteme
 from workflow import moteur
 
-from .models import ForfaitTransportHorsPays, PerDiem, TarifKilometrique, TarifTransportVille, TauxChange
+from .models import ForfaitTransportHorsPays, PerDiem, TarifKilometrique, TarifRubrique, TarifTransportVille, TauxChange
 
 
 class _LigneSerializer(serializers.ModelSerializer):
@@ -72,9 +72,18 @@ class PerDiemSerializer(_LigneSerializer):
 
 class TarifKilometriqueSerializer(_LigneSerializer):
     categorie_libelle = serializers.SerializerMethodField()
+    moyen_libelle = serializers.SerializerMethodField()
 
     class Meta(_LigneSerializer.Meta):
         model = TarifKilometrique
+
+    def get_moyen_libelle(self, obj):
+        return obj.moyen.libelle if obj.moyen_id else 'Tous les moyens au km'
+
+    def validate_moyen(self, moyen):
+        if moyen is not None and moyen.mode_calcul != 'kilometrique':
+            raise serializers.ValidationError("Ce moyen de transport n'est pas calculé au kilomètre.")
+        return moyen
 
     def get_categorie_libelle(self, obj):
         return obj.categorie.libelle if obj.categorie_id else 'Toutes catégories'
@@ -156,3 +165,16 @@ class ParametreSystemeSerializer(serializers.ModelSerializer):
         if not 1 <= v <= 100:
             raise serializers.ValidationError('Entre 1 et 100 Mo.')
         return v
+
+
+class TarifRubriqueSerializer(_LigneSerializer):
+    rubrique_libelle = serializers.ReadOnlyField(source='rubrique.libelle')
+    mode_montant = serializers.ReadOnlyField(source='rubrique.mode_montant')
+
+    class Meta(_LigneSerializer.Meta):
+        model = TarifRubrique
+
+    def validate_rubrique(self, rubrique):
+        if rubrique.mode_montant == 'saisi':
+            raise serializers.ValidationError("Cette rubrique est à montant saisi : elle n'a pas de forfait.")
+        return rubrique

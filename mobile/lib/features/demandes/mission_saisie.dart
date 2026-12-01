@@ -11,11 +11,6 @@ import '../../core/services/demandes_service.dart';
 import '../../core/widgets/common_widgets.dart';
 import 'commun.dart';
 
-const fraisParType = {
-  'locale': ['hebergement', 'autres'],
-  'hors_pays': ['visa', 'aerien', 'hebergement', 'autres'],
-};
-
 /// « 2026-12-02T08:00 » (heure locale, format attendu par l'API)
 String versIsoLocal(DateTime d) => DateFormat("yyyy-MM-dd'T'HH:mm").format(d);
 
@@ -41,6 +36,8 @@ class MissionSaisie extends StatefulWidget {
 
 class _MissionSaisieState extends State<MissionSaisie> {
   List<Map<String, dynamic>> _villes = [];
+  List<Map<String, dynamic>> _moyens = [];
+  List<Map<String, dynamic>> _rubriques = [];
   Map<String, dynamic>? _calcul;
   bool _calculEnCours = false;
   Timer? _minuterie;
@@ -61,6 +58,15 @@ class _MissionSaisieState extends State<MissionSaisie> {
     }
     demandesService.villes().then((v) {
       if (mounted) setState(() => _villes = v);
+    }).catchError((_) {});
+    Future.wait([demandesService.moyensTransport(widget.typeMission), demandesService.rubriquesFrais(widget.typeMission)])
+        .then((r) {
+      if (!mounted) return;
+      _moyens = r[0];
+      _rubriques = r[1];
+      // Nouvelle demande : rubriques du moyen proposé par défaut
+      if ((m['frais'] as List).isEmpty) _rattacherMoyen(null, m['moyen_transport'] as String?);
+      setState(() {});
     }).catchError((_) {});
     _changer();
   }
@@ -112,7 +118,56 @@ class _MissionSaisieState extends State<MissionSaisie> {
 
   String _libelleVille(Map v) => _horsPays ? '${v['libelle']} (${v['pays_libelle']})' : '${v['libelle']}';
 
+  // ── Moyens de transport et rubriques (paramétrables) ──
+  Map<String, dynamic>? get _moyen => _moyens.where((x) => x['code'] == m['moyen_transport']).firstOrNull;
+  String? get _modeTransport => _moyen?['mode_calcul'] as String?;
+  Map<String, dynamic>? _rubrique(dynamic code) => _rubriques.where((r) => r['code'] == code).firstOrNull;
+
+  String _libelleOrigine(String origine) {
+    final code = origine.length > 2 ? origine.substring(2) : origine;
+    final liste = origine.startsWith('m:') ? _moyens : _rubriques;
+    return '${liste.where((x) => x['code'] == code).firstOrNull?['libelle'] ?? code}';
+  }
+
+  /// Ajoute les rubriques rattachées absentes (un seul niveau), marquées « ajoutée automatiquement »
+  void _ajouterRattachees(List ids, String origine) {
+    final frais = m['frais'] as List;
+    for (final id in ids) {
+      final r = _rubriques.where((x) => x['id'] == id).firstOrNull;
+      if (r == null || frais.any((f) => f['rubrique'] == r['code'])) continue;
+      frais.add(<String, dynamic>{'rubrique': r['code'], 'montant': null, 'devise': 'XOF', 'description': '',
+                                  'auto': true, 'origine': origine});
+    }
+  }
+
+  /// Retire les lignes ajoutées automatiquement par une origine, si le demandeur ne les a pas remplies
+  void _retirerAuto(String origine) {
+    (m['frais'] as List).removeWhere((f) => f['auto'] == true && f['origine'] == origine
+        && (f['montant'] == null || f['montant'] == '') && '${f['description'] ?? ''}'.isEmpty);
+  }
+
+  void _rattacherMoyen(String? avant, String? apres) {
+    if (avant != null) _retirerAuto('m:$avant');
+    final moyen = _moyens.where((x) => x['code'] == apres).firstOrNull;
+    if (moyen != null) _ajouterRattachees(moyen['rattachees'] as List? ?? [], 'm:${moyen['code']}');
+  }
+
+  void _changerRubrique(Map f, String code) {
+    final avant = f['rubrique'];
+    f['rubrique'] = code;
+    f['auto'] = false;
+    f['origine'] = '';
+    if (avant != null && !(m['frais'] as List).any((x) => x != f && x['rubrique'] == avant && x['auto'] != true)) {
+      _retirerAuto('r:$avant');
+    }
+    final r = _rubrique(code);
+    if (r != null) _ajouterRattachees(r['rattachees'] as List? ?? [], 'r:$code');
+    _changer();
+  }
+
   bool get _transportManuel {
+    if (_modeTransport == 'saisi') return true;
+    if (_modeTransport != 'tarif_ville') return false;
     final x = m['montant_transport_manuel'];
     return (x != null && x != '') ||
         List<String>.from(_calcul?['erreurs'] as List? ?? []).any((e) => e.startsWith('Aucun tarif de transport'));
@@ -151,7 +206,6 @@ class _MissionSaisieState extends State<MissionSaisie> {
   Widget build(BuildContext context) {
     final villeDepart = _villes.where((v) => v['id'] == m['ville_depart']).firstOrNull;
     final villeDestination = _villes.where((v) => v['id'] == m['ville_destination']).firstOrNull;
-    final rubriques = fraisParType[widget.typeMission]!;
     final frais = List<Map>.from(m['frais'] as List);
     final distanceRef = (_calcul?['mission'] as Map?)?['distance_referentiel_km'];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -205,9 +259,17 @@ class _MissionSaisieState extends State<MissionSaisie> {
         child: DropdownButtonFormField<String>(
           value: m['moyen_transport'] as String?,
           decoration: const InputDecoration(labelText: 'Moyen de transport *', border: OutlineInputBorder()),
-          items: [for (final e in moyensTransport.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+          items: [
+            for (final x in _moyens) DropdownMenuItem(value: x['code'] as String, child: Text('${x['libelle']}')),
+            // Valeur enregistrée qui n'est plus proposée (moyen désactivé depuis)
+            if (m['moyen_transport'] != null && !_moyens.any((x) => x['code'] == m['moyen_transport']))
+              DropdownMenuItem(value: m['moyen_transport'] as String,
+                  child: Text('${m['moyen_transport_libelle'] ?? moyensTransport[m['moyen_transport']] ?? m['moyen_transport']}')),
+          ],
           onChanged: (v) {
+            final avant = m['moyen_transport'] as String?;
             m['moyen_transport'] = v;
+            _rattacherMoyen(avant, v);
             _changer();
           },
         ),
@@ -225,8 +287,29 @@ class _MissionSaisieState extends State<MissionSaisie> {
       ),
       const SizedBox(height: 12),
 
-      // Véhicule personnel (mission locale) : distance déclarée, justifiée si elle diffère du référentiel
-      if (!_horsPays && m['moyen_transport'] == 'vehicule_personnel') ...[
+      // Location… : véhicule facultatif à la soumission, complétable ensuite (repris sur l'ordre de mission)
+      if (_moyen?['infos_vehicule'] == true) ...[
+        _Champ(
+          erreur: null,
+          child: TextFormField(
+            initialValue: '${m['vehicule_immatriculation'] ?? ''}',
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(labelText: 'Immatriculation (facultatif)', border: OutlineInputBorder()),
+            onChanged: (v) => m['vehicule_immatriculation'] = v,
+          ),
+        ),
+        _Champ(
+          erreur: null,
+          child: TextFormField(
+            initialValue: '${m['vehicule_description'] ?? ''}',
+            decoration: const InputDecoration(labelText: 'Description du véhicule (facultatif)', border: OutlineInputBorder(),
+                helperText: 'Complétable après la soumission'),
+            onChanged: (v) => m['vehicule_description'] = v,
+          ),
+        ),
+      ],
+      // Au kilomètre (mission locale) : distance déclarée, justifiée si elle diffère du référentiel
+      if (!_horsPays && _modeTransport == 'kilometrique') ...[
         _Champ(
           erreur: _erreur('distance_km'),
           child: TextFormField(
@@ -244,33 +327,16 @@ class _MissionSaisieState extends State<MissionSaisie> {
         if (m['distance_km'] != null && distanceRef != null && m['distance_km'] != distanceRef)
           _texte('justification_distance', 'Justification de la distance *'),
       ],
-      // Transport en commun ou autre (mission locale) : forfait éventuel justifié
-      if (!_horsPays && m['moyen_transport'] != 'vehicule_personnel' && m['moyen_transport'] != 'vehicule_service') ...[
-        _Champ(
-          erreur: _erreur('forfait_transport'),
-          child: TextFormField(
-            initialValue: '${m['forfait_transport'] ?? ''}',
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-                labelText: 'Forfait transport (facultatif)', border: OutlineInputBorder(),
-                helperText: 'À la place du tarif de la ville, avec justification'),
-            onChanged: (v) {
-              m['forfait_transport'] = num.tryParse(v);
-              _changer();
-            },
-          ),
-        ),
-        if (m['forfait_transport'] != null) _texte('justification_forfait', 'Justification du forfait *'),
-      ],
       if (_transportManuel) ...[
         _Champ(
           erreur: _erreur('montant_transport_manuel'),
           child: TextFormField(
             initialValue: '${m['montant_transport_manuel'] ?? ''}',
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-                labelText: 'Montant du transport *', border: OutlineInputBorder(),
-                helperText: 'Aucun tarif pour cette destination : montant à justifier'),
+            decoration: InputDecoration(
+                labelText: 'Montant du transport *', border: const OutlineInputBorder(),
+                helperText: _modeTransport == 'saisi' ? 'Montant prévu (devis, location…), à justifier'
+                    : 'Aucun tarif pour cette destination : montant à justifier'),
             onChanged: (v) {
               m['montant_transport_manuel'] = num.tryParse(v);
               _changer();
@@ -284,15 +350,18 @@ class _MissionSaisieState extends State<MissionSaisie> {
       Row(children: [
         const Expanded(child: LibelleSection('Autres frais')),
         TextButton.icon(
-          onPressed: () {
-            (m['frais'] as List).add(<String, dynamic>{'rubrique': rubriques.first, 'montant': null, 'devise': 'XOF', 'description': ''});
-            _changer();
+          onPressed: _rubriques.isEmpty ? null : () {
+            final frais = m['frais'] as List;
+            final libre = _rubriques.where((r) => !frais.any((f) => f['rubrique'] == r['code'])).firstOrNull ?? _rubriques.first;
+            final ligne = <String, dynamic>{'rubrique': null, 'montant': null, 'devise': 'XOF', 'description': '', 'auto': false, 'origine': ''};
+            frais.add(ligne);
+            _changerRubrique(ligne, libre['code'] as String);
           },
           icon: const Icon(Icons.add_rounded),
           label: const Text('Ajouter'),
         ),
       ]),
-      for (var i = 0; i < frais.length; i++) _ligneFrais(i, frais[i], rubriques),
+      for (var i = 0; i < frais.length; i++) _ligneFrais(i, frais[i]),
 
       const SizedBox(height: 8),
       _recapitulatif(),
@@ -310,36 +379,58 @@ class _MissionSaisieState extends State<MissionSaisie> {
         ),
       );
 
-  Widget _ligneFrais(int i, Map f, List<String> rubriques) => Padding(
+  Widget _ligneFrais(int i, Map f) {
+    final codes = [for (final r in _rubriques) r['code'] as String];
+    final mode = _rubrique(f['rubrique'])?['mode_montant'] ?? f['mode'] ?? 'saisi';
+    final tarif = _rubrique(f['rubrique'])?['tarif'] as Map?;
+    return Padding(
         key: ObjectKey(f),
         padding: const EdgeInsets.only(bottom: 10),
         child: CarteListe(lignes: [
           Padding(
             padding: const EdgeInsets.all(10),
-            child: Column(children: [
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    value: rubriques.contains(f['rubrique']) ? f['rubrique'] as String : rubriques.first,
+                    value: f['rubrique'] as String?,
                     isDense: true,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Rubrique', border: OutlineInputBorder()),
-                    items: [for (final r in rubriques) DropdownMenuItem(value: r, child: Text(rubriquesMission[r] ?? r))],
-                    onChanged: (v) {
-                      f['rubrique'] = v;
-                      _changer();
-                    },
+                    items: [
+                      for (final r in _rubriques) DropdownMenuItem(value: r['code'] as String, child: Text('${r['libelle']}')),
+                      if (f['rubrique'] != null && !codes.contains(f['rubrique']))
+                        DropdownMenuItem(value: f['rubrique'] as String,
+                            child: Text('${f['libelle'] ?? rubriquesMission[f['rubrique']] ?? f['rubrique']}')),
+                    ],
+                    onChanged: (v) { if (v != null) _changerRubrique(f, v); },
                   ),
                 ),
                 IconButton(
                   tooltip: 'Retirer',
                   icon: const Icon(Icons.delete_outline_rounded),
                   onPressed: () {
-                    (m['frais'] as List).removeAt(i);
+                    final frais = m['frais'] as List;
+                    frais.removeAt(i);
+                    if (f['auto'] != true && !frais.any((x) => x['rubrique'] == f['rubrique'] && x['auto'] != true)) {
+                      _retirerAuto('r:${f['rubrique']}');
+                    }
                     _changer();
                   },
                 ),
               ]),
+              if (f['auto'] == true)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('Ajoutée automatiquement (avec ${_libelleOrigine('${f['origine'] ?? ''}')})',
+                      style: const TextStyle(fontSize: 12, color: Colors.teal)),
+                ),
               const SizedBox(height: 8),
+              if (mode != 'saisi')
+                Text(tarif == null ? 'Aucun forfait au barème'
+                    : '${mode == 'par_jour' ? 'Par jour' : 'Forfait'} : ${montant(tarif['montant'], '${tarif['devise']}')}',
+                    style: const TextStyle(fontSize: 13, color: Colors.black54))
+              else
               Row(children: [
                 Expanded(
                   flex: 3,
@@ -378,6 +469,7 @@ class _MissionSaisieState extends State<MissionSaisie> {
           ),
         ]),
       );
+  }
 
   Widget _recapitulatif() {
     final c = _calcul;

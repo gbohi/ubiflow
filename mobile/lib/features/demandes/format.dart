@@ -23,11 +23,13 @@ String dateCourte(dynamic iso) {
 const rubriquesMission = {
   'per_diem': 'Indemnités journalières', 'transport': 'Transport', 'visa': 'Frais de visa',
   'aerien': 'Transport aérien', 'hebergement': 'Hébergement', 'autres': 'Autres frais',
+  'deplacement_ville': 'Déplacement en ville', 'peage': 'Péage',
 };
 
 const moyensTransport = {
   'transport_commun': 'Transport en commun', 'vehicule_personnel': 'Véhicule personnel',
   'vehicule_service': 'Véhicule de service', 'avion': 'Avion', 'autre': 'Autre',
+  'location_vehicule': 'Location de véhicule',
 };
 
 /// Lignes « libellé / valeur » décrivant la mission saisie.
@@ -40,8 +42,12 @@ List<(String, String)> resumeMission(Map mission) {
     ('Trajet', mission['type_mission'] == 'hors_pays' && pays != null ? '$trajet ($pays)' : trajet),
     ('Période', 'du ${dateCourte(mission['depart_le'])} au ${dateCourte(mission['retour_le'])}'
         '${jours != null ? ' · $jours jour(s)' : ''}'),
-    ('Transport', '${moyensTransport[mission['moyen_transport']] ?? mission['moyen_transport'] ?? '—'}'
+    ('Transport', '${mission['moyen_transport_libelle'] ?? moyensTransport[mission['moyen_transport']] ?? mission['moyen_transport'] ?? '—'}'
         ' · ${mission['trajet'] == 'aller_simple' ? 'aller simple' : 'aller-retour'}'),
+    if (mission['infos_vehicule'] == true)
+      ('Véhicule', '${mission['vehicule_immatriculation'] ?? ''}'.isEmpty && '${mission['vehicule_description'] ?? ''}'.isEmpty
+          ? 'À compléter'
+          : '${mission['vehicule_description'] ?? '—'} · ${'${mission['vehicule_immatriculation'] ?? ''}'.isEmpty ? 'immatriculation à compléter' : mission['vehicule_immatriculation']}'),
   ];
 }
 
@@ -50,7 +56,7 @@ List<(String, String, String)> lignesRecap(Map calcul) {
   final ref = calcul['devise_reference'] as String? ?? '';
   return [
     for (final l in List<Map>.from(calcul['lignes'] as List? ?? []))
-      (rubriquesMission[l['rubrique']] ?? '${l['rubrique']}', '${l['libelle']}', montant(l['montant_ref'], ref)),
+      ('${l['rubrique_libelle'] ?? rubriquesMission[l['rubrique']] ?? l['rubrique']}', '${l['libelle']}', montant(l['montant_ref'], ref)),
   ];
 }
 

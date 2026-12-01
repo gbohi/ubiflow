@@ -17,19 +17,47 @@ from django.utils import timezone
 from baremes import services as baremes
 from workflow.erreurs import ErreurMetier
 
-from .models import Distance, Ville
+from .models import Distance, MoyenTransport, RubriqueFrais, Ville
 
-MOYENS = {'vehicule_personnel': 'Véhicule personnel', 'vehicule_service': 'Véhicule de service',
-          'transport_commun': 'Transport en commun', 'avion': 'Avion', 'autre': 'Autre'}
 TRAJETS = {'aller_retour': 'Aller-retour', 'aller_simple': 'Aller simple'}
-RUBRIQUES_FRAIS = {'visa': 'Frais de visa', 'aerien': 'Transport aérien', 'hebergement': 'Hébergement',
-                   'autres': 'Autres frais'}
-FRAIS_PAR_TYPE = {'locale': ('hebergement', 'autres'), 'hors_pays': ('visa', 'aerien', 'hebergement', 'autres')}
+# Les moyens de transport et les rubriques de frais sont paramétrables (MoyenTransport,
+# RubriqueFrais). Ces libellés et règles ne servent qu'aux demandes anciennes, figées
+# avant le paramétrage (copie figée sans « moyen » ni « rubriques »).
+MOYENS_HISTORIQUES = {'vehicule_personnel': ('Véhicule personnel', 'kilometrique'),
+                      'vehicule_service': ('Véhicule de service', 'aucun'),
+                      'transport_commun': ('Transport en commun', 'tarif_ville'), 'avion': ('Avion', 'tarif_ville'),
+                      'autre': ('Autre', 'tarif_ville')}
+RUBRIQUES_HISTORIQUES = {'visa': 'Frais de visa', 'aerien': 'Transport aérien', 'hebergement': 'Hébergement',
+                         'autres': 'Autres frais'}
 # Une modification de ces champs, après un retour pour correction, fait recalculer avec les barèmes du jour
-DETERMINANTS = ('type_mission', 'depart_le', 'retour_le', 'ville_destination', 'pays_destination')
+DETERMINANTS = ('type_mission', 'depart_le', 'retour_le', 'ville_destination', 'pays_destination', 'moyen_transport')
 # … et ceux-ci (avec les déterminants) font reprendre le circuit au début
 SENSIBLES = DETERMINANTS + ('ville_depart', 'moyen_transport', 'trajet', 'distance_km', 'montant_transport_manuel',
                             'forfait_transport', 'frais')
+
+
+def libelle_moyen(code):
+    m = MoyenTransport.objects.filter(code=code).values_list('libelle', flat=True).first() if code else None
+    return m or MOYENS_HISTORIQUES.get(code, (code or '—',))[0]
+
+
+def libelle_rubrique(code):
+    if code == 'per_diem':
+        return 'Indemnités journalières'
+    if code == 'transport':
+        return 'Transport'
+    r = RubriqueFrais.objects.filter(code=code).values_list('libelle', flat=True).first() if code else None
+    return r or RUBRIQUES_HISTORIQUES.get(code, code or '—')
+
+
+def classement_note(fig, code):
+    """Ligne de la note de frais (hotel, transport, divers) d'une ligne de calcul hors indemnités."""
+    if code == 'transport':
+        return 'transport'
+    info = ((fig or {}).get('rubriques') or {}).get(code) or {}
+    if info.get('classement'):
+        return info['classement']
+    return 'hotel' if code == 'hebergement' else 'divers'
 
 
 def _decimal(v, nom):
@@ -106,11 +134,17 @@ def normaliser(type_mission, donnees, complet=False):
         else:
             m['nombre_jours'] = nombre_jours(depart, retour)
 
-    moyen = donnees.get('moyen_transport') or ('avion' if type_mission == 'hors_pays' else '')
-    if moyen and moyen not in MOYENS:
-        erreurs['moyen_transport'] = 'Moyen de transport inconnu.'
+    code_moyen = donnees.get('moyen_transport') or ('avion' if type_mission == 'hors_pays' else '')
+    moyen = MoyenTransport.objects.filter(code=code_moyen).first() if code_moyen else None
+    if code_moyen and (moyen is None or not moyen.actif or not moyen.pour(type_mission)):
+        erreurs['moyen_transport'] = 'Moyen de transport inconnu ou indisponible pour ce type de mission.'
     elif moyen:
-        m['moyen_transport'] = moyen
+        m['moyen_transport'], m['moyen_transport_libelle'] = moyen.code, moyen.libelle
+        if moyen.infos_vehicule:
+            # Facultatives à la soumission, complétables ensuite (reprises sur l'ordre de mission)
+            m['infos_vehicule'] = True
+            m['vehicule_immatriculation'] = (donnees.get('vehicule_immatriculation') or '').strip().upper()[:20]
+            m['vehicule_description'] = (donnees.get('vehicule_description') or '').strip()[:255]
     else:
         exiger('moyen_transport', 'Le moyen de transport est obligatoire.')
     trajet = donnees.get('trajet') or 'aller_retour'
@@ -140,22 +174,31 @@ def normaliser(type_mission, donnees, complet=False):
         m['distance_referentiel_km'] = distance.km if distance else None
 
     frais, erreurs_frais = [], []
-    autorises = FRAIS_PAR_TYPE[type_mission]
+    autorisees = {r.code: r for r in RubriqueFrais.objects.filter(actif=True) if r.pour(type_mission)}
     for i, f in enumerate(donnees.get('frais') or [], start=1):
-        if not isinstance(f, dict) or (f.get('montant') in (None, '') and not f.get('description')):
+        if not isinstance(f, dict) or not f.get('rubrique'):
             continue
-        rubrique = f.get('rubrique')
-        if rubrique not in autorises:
+        r = autorisees.get(f.get('rubrique'))
+        if r is None:
             erreurs_frais.append(f"Ligne {i} : rubrique non prévue pour ce type de mission.")
             continue
-        try:
-            montant = _decimal(f.get('montant'), RUBRIQUES_FRAIS[rubrique])
-        except ValueError as e:
-            erreurs_frais.append(f"Ligne {i} : {e}")
-            continue
-        devise = (f.get('devise') or baremes.devise_reference()).upper()[:3]
-        frais.append({'rubrique': rubrique, 'montant': str(montant), 'devise': devise,
-                      'description': (f.get('description') or '').strip()[:255]})
+        ligne = {'rubrique': r.code, 'libelle': r.libelle, 'mode': r.mode_montant,
+                 'description': (f.get('description') or '').strip()[:255],
+                 # Ajoutée automatiquement avec un moyen de transport ou une autre rubrique (supprimable)
+                 'auto': bool(f.get('auto')), 'origine': str(f.get('origine') or '')[:30],
+                 'montant': None, 'devise': ''}
+        if r.mode_montant == 'saisi':
+            if f.get('montant') in (None, ''):
+                if complet:
+                    erreurs_frais.append(f"{r.libelle} : saisissez le montant (ou supprimez la ligne).")
+            else:
+                try:
+                    ligne['montant'] = str(_decimal(f.get('montant'), r.libelle))
+                except ValueError as e:
+                    erreurs_frais.append(f"Ligne {i} : {e}")
+                    continue
+                ligne['devise'] = (f.get('devise') or baremes.devise_reference()).upper()[:3]
+        frais.append(ligne)
     if erreurs_frais:
         erreurs['frais'] = ' '.join(erreurs_frais)
     m['frais'] = frais
@@ -175,21 +218,42 @@ def figer_baremes(type_mission, categorie, donnees, possede_vehicule, d):
            'categorie': getattr(categorie, 'pk', None), 'categorie_libelle': getattr(categorie, 'libelle', None),
            'possede_vehicule': possede_vehicule, 'taux': {}}
     fig['per_diem'] = baremes.per_diem(type_mission, categorie, d) if categorie else None
+    moyen = MoyenTransport.objects.filter(code=donnees.get('moyen_transport')).first() \
+        if donnees.get('moyen_transport') else None
+    fig['moyen'] = {'code': moyen.code, 'libelle': moyen.libelle, 'mode_calcul': moyen.mode_calcul} if moyen else None
     if type_mission == 'locale':
-        fig['tarif_km'] = baremes.tarif_km('locale', categorie, d)
+        fig['tarif_km'] = baremes.tarif_km('locale', categorie, d, moyen)
         fig['tarif_ville'] = baremes.tarif_ville(donnees.get('ville_destination'), d)
     else:
         fig['forfait'] = baremes.forfait_hors_pays(d)
+    fig['rubriques'] = {}
     return completer_taux(fig, donnees, d)
 
 
+def completer_rubriques(fig, donnees, d):
+    """Copie figée des rubriques de frais utilisées (mode, classement, forfait) qui manquent encore."""
+    rubriques = fig.setdefault('rubriques', {})
+    for f in donnees.get('frais', []):
+        code = f.get('rubrique')
+        if not code or code in rubriques:
+            continue
+        r = RubriqueFrais.objects.filter(code=code).first()
+        if r is None:
+            continue
+        rubriques[code] = {'libelle': r.libelle, 'mode': r.mode_montant, 'classement': r.classement_note,
+                           'tarif': baremes.tarif_rubrique(r, d) if r.mode_montant != 'saisi' else None}
+    return fig
+
+
 def completer_taux(fig, donnees, d):
-    """Ajoute les taux des devises utilisées qui manquent encore (nouvelle devise saisie…)."""
+    """Ajoute les taux des devises utilisées qui manquent encore (nouvelle devise saisie, forfait de rubrique…)."""
+    completer_rubriques(fig, donnees, d)
     devises = {fig['devise_reference']}
     for cle in ('per_diem', 'tarif_km', 'tarif_ville', 'forfait'):
         if fig.get(cle):
             devises.add(fig[cle]['devise'])
-    devises |= {f['devise'] for f in donnees.get('frais', [])}
+    devises |= {f['devise'] for f in donnees.get('frais', []) if f.get('devise')}
+    devises |= {r['tarif']['devise'] for r in (fig.get('rubriques') or {}).values() if r.get('tarif')}
     for devise in devises:
         if devise not in fig['taux']:
             fig['taux'][devise] = baremes.taux(devise, d, fig['devise_reference'])
@@ -219,7 +283,9 @@ def calculer(type_mission, donnees, fig):
             montant_ref = None
         else:
             montant_ref = baremes.convertir(montant, t)
-        lignes.append({'rubrique': rubrique, 'libelle': libelle, 'base': str(base) if base is not None else None,
+        nom = {'per_diem': 'Indemnités journalières', 'transport': 'Transport'}.get(rubrique) or \
+            ((fig.get('rubriques') or {}).get(rubrique) or {}).get('libelle') or RUBRIQUES_HISTORIQUES.get(rubrique, rubrique)
+        lignes.append({'rubrique': rubrique, 'rubrique_libelle': nom, 'libelle': libelle, 'base': str(base) if base is not None else None,
                        'unite': unite, 'tarif': str(tarif) if tarif is not None else None, 'devise': devise,
                        'taux': t['taux'] if t else None, 'montant': str(Decimal(montant).quantize(Decimal('0.01'))),
                        'montant_ref': str(montant_ref) if montant_ref is not None else None,
@@ -265,9 +331,12 @@ def calculer(type_mission, donnees, fig):
             ajouter('transport', "Forfait de transport (trajet vers l'aéroport)", montant, forfait['devise'],
                     tarif=bareme, source=forfait, signalement=signalement)
     else:
-        moyen = donnees.get('moyen_transport')
+        code = donnees.get('moyen_transport')
+        historique = MOYENS_HISTORIQUES.get(code, (code, 'tarif_ville'))
+        mi = fig.get('moyen') or ({'code': code, 'libelle': historique[0], 'mode_calcul': historique[1]} if code else None)
+        mode = mi['mode_calcul'] if mi else None
         depart, destination = donnees.get('ville_depart_libelle', '?'), donnees.get('ville_destination_libelle', '?')
-        if moyen == 'vehicule_personnel':
+        if mode == 'kilometrique':
             km_ref, km_saisi = donnees.get('distance_referentiel_km'), donnees.get('distance_km')
             if not fig.get('possede_vehicule'):
                 erreurs.append("Aucun véhicule personnel n'est déclaré pour vous : choisissez un autre moyen de transport.")
@@ -290,9 +359,19 @@ def calculer(type_mission, donnees, fig):
                 ajouter('transport', f"{depart} → {destination}{' aller-retour' if aller_retour else ''} : "
                         f"{base} km × {_fmt(tarif)} {fig['tarif_km']['devise']}", tarif * base, fig['tarif_km']['devise'],
                         base, 'km', tarif, fig['tarif_km'], signalement)
-        elif moyen == 'vehicule_service':
-            ajouter('transport', "Véhicule de service : pas d'indemnité de transport", Decimal('0'), ref)
-        elif moyen:
+        elif mode == 'aucun':
+            ajouter('transport', f"{mi['libelle']} : pas d'indemnité de transport", Decimal('0'), ref)
+        elif mode == 'saisi':
+            if donnees.get('montant_transport_manuel') not in (None, ''):
+                if not donnees.get('justification_transport'):
+                    erreurs.append(f"{mi['libelle']} : justifiez le montant du transport saisi.")
+                montant = Decimal(donnees['montant_transport_manuel'])
+                ajouter('transport', f"{mi['libelle']} {depart} → {destination} (montant saisi)", montant, ref,
+                        signalement=f"{mi['libelle']} : montant saisi par le demandeur ({_fmt(montant)} {ref}) — "
+                                    f"{donnees.get('justification_transport', '')}")
+            elif destination_choisie:
+                erreurs.append(f"{mi['libelle']} : saisissez le montant du transport avec une justification.")
+        elif mode:
             tv = fig.get('tarif_ville')
             if tv is not None:
                 ajouter('transport', f"Transport {depart} → {destination}, tarif de la ville (aller-retour inclus)",
@@ -308,10 +387,29 @@ def calculer(type_mission, donnees, fig):
                 erreurs.append(f"Aucun tarif de transport n'est défini pour {destination} : "
                                "saisissez le montant avec une justification.")
 
-    # ── Autres frais ──
+    # ── Autres frais (rubriques paramétrables : montant saisi, forfait fixe ou par jour) ──
     for f in donnees.get('frais', []):
-        libelle = RUBRIQUES_FRAIS[f['rubrique']] + (f" — {f['description']}" if f.get('description') else '')
-        ajouter(f['rubrique'], libelle, Decimal(f['montant']), f['devise'])
+        code = f['rubrique']
+        info = (fig.get('rubriques') or {}).get(code) or {
+            'libelle': f.get('libelle') or RUBRIQUES_HISTORIQUES.get(code, code), 'mode': f.get('mode') or 'saisi'}
+        libelle = info['libelle'] + (f" — {f['description']}" if f.get('description') else '')
+        if info['mode'] == 'saisi':
+            if f.get('montant') in (None, ''):
+                erreurs.append(f"{info['libelle']} : saisissez le montant (ou supprimez la ligne).")
+                continue
+            ajouter(code, libelle, Decimal(f['montant']), f['devise'])
+            continue
+        t = info.get('tarif')
+        if not t:
+            erreurs.append(f"Aucun barème n'est défini pour la rubrique « {info['libelle']} ».")
+            continue
+        tarif = Decimal(t['montant'])
+        if info['mode'] == 'forfait':
+            ajouter(code, f"{libelle} (forfait, barème du {_date_fr(t['date_effet'])})", tarif, t['devise'],
+                    tarif=tarif, source=t)
+        elif jours:
+            ajouter(code, f"{libelle} : {jours} jour(s) × {_fmt(tarif)} {t['devise']} (barème du {_date_fr(t['date_effet'])})",
+                    tarif * jours, t['devise'], jours, 'jour(s)', tarif, t)
 
     total = sum((Decimal(l['montant_ref']) for l in lignes if l['montant_ref'] is not None), Decimal('0'))
     return {'lignes': lignes, 'total_ref': str(total.quantize(Decimal('0.01'))), 'devise_reference': ref,

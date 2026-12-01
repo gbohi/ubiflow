@@ -170,7 +170,15 @@ def ordre_de_mission(demande, user):
     texte = (f"Attestons par la présente que {civilite} <b>{_txt(_nom_complet(u))}</b>, effectuera une mission à "
              f"{_txt(destination)} {periode(_jour(m['depart_le']), _jour(m['retour_le']))} dans le cadre de : "
              f"{_txt(objet[:1].lower() + objet[1:] if objet else '')}.")
-    h += [Paragraph(texte, corps), Spacer(1, 10 * mm),
+    h += [Paragraph(texte, corps), Spacer(1, 6 * mm)]
+    if m.get('infos_vehicule'):
+        # Véhicule (location…) : immatriculation et description, complétables après la soumission
+        vehicule = ', '.join(x for x in (_txt(m.get('vehicule_description')) if m.get('vehicule_description') else '',
+                                         f"immatriculation <b>{_txt(m['vehicule_immatriculation'])}</b>"
+                                         if m.get('vehicule_immatriculation') else '') if x)
+        h += [Paragraph(f"Moyen de transport : {_txt(m.get('moyen_transport_libelle') or '')}. "
+                        f"Véhicule : {vehicule or '<i>à compléter</i>'}.", corps), Spacer(1, 6 * mm)]
+    h += [Spacer(1, 4 * mm),
           Paragraph("En foi de quoi, le présent ordre de mission lui est délivré, pour servir et valoir ce que de droit.", corps),
           Spacer(1, 24 * mm)]
     fait_le = timezone.localtime(demande.approuvee_le).date() if demande.approuvee_le else timezone.localdate()
@@ -206,17 +214,17 @@ def lignes_note_frais(demande):
     r = {'hotel': Decimal('0'), 'transport': Decimal('0'), 'indemnites': Decimal('0'), 'telephone': Decimal('0'),
          'divers': Decimal('0'), 'reception': Decimal('0'), 'detaxe': Decimal('0'), 'a_refacturer': Decimal('0'),
          'divers_detail': [], 'jours': None, 'tarif_jour': None, 'devise_tarif': '', 'source': 'previsionnel'}
+    from missions.calcul import classement_note
+    fig = (demande.parametres_figes or {}).get('missions') or {}
     for l in (calcul or {}).get('lignes', []):
         montant = Decimal(l.get('montant_ref') or '0')
         if l['rubrique'] == 'per_diem':
             r['indemnites'] += montant
             r['jours'], r['tarif_jour'], r['devise_tarif'] = l.get('base'), l.get('tarif'), l.get('devise')
-        elif l['rubrique'] == 'hebergement':
-            r['hotel'] += montant
-        elif l['rubrique'] == 'transport':
-            r['transport'] += montant
-        else:  # visa, billet d'avion, autres frais
-            r['divers'] += montant
+            continue
+        classe = classement_note(fig, l['rubrique'])   # hôtel, transport ou divers selon le paramétrage
+        r[classe] += montant
+        if classe == 'divers':
             r['divers_detail'].append(l['libelle'])
     return r
 

@@ -65,6 +65,67 @@ class Distance(models.Model):
         return f"{self.ville_a} – {self.ville_b} : {self.km} km"
 
 
+MISSIONS_CONCERNEES = [('toutes', 'Missions locales et hors pays'), ('locale', 'Missions locales'),
+                       ('hors_pays', 'Missions hors pays')]
+
+
+class RubriqueFrais(models.Model):
+    """
+    Rubrique de frais d'une mission (« Autres frais prévus ») : hébergement, péage,
+    déplacement en ville… Paramétrable par l'administration et l'administration financière.
+    """
+    MODES = [('saisi', 'Montant saisi par le demandeur'), ('forfait', 'Forfait fixe (barème)'),
+             ('par_jour', 'Forfait par jour (barème × nombre de jours)')]
+    CLASSEMENTS = [('hotel', 'Hôtel / hébergement'), ('transport', 'Transport'), ('divers', 'Divers')]
+    code = models.SlugField(max_length=30, unique=True)
+    libelle = models.CharField(max_length=100)
+    mode_montant = models.CharField(max_length=10, choices=MODES, default='saisi')
+    missions = models.CharField(max_length=10, choices=MISSIONS_CONCERNEES, default='toutes')
+    # Ligne de la note de frais officielle où la rubrique est reportée
+    classement_note = models.CharField(max_length=10, choices=CLASSEMENTS, default='divers')
+    # Rubriques ajoutées automatiquement avec celle-ci (un seul niveau)
+    rattachees = models.ManyToManyField('self', symmetrical=False, blank=True, related_name='principales')
+    actif = models.BooleanField(default=True)
+    ordre = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['ordre', 'libelle']
+        verbose_name = 'rubrique de frais'
+
+    def __str__(self):
+        return self.libelle
+
+    def pour(self, type_mission):
+        return self.missions in ('toutes', type_mission)
+
+
+class MoyenTransport(models.Model):
+    """Moyen de transport d'une mission et sa règle de calcul (paramétrable)."""
+    MODES = [('kilometrique', 'Au kilomètre (véhicule personnel déclaré)'),
+             ('tarif_ville', 'Tarif de la ville de destination'),
+             ('aucun', "Aucune indemnité de transport"),
+             ('saisi', 'Montant saisi par le demandeur, avec justification')]
+    code = models.SlugField(max_length=30, unique=True)
+    libelle = models.CharField(max_length=100)
+    mode_calcul = models.CharField(max_length=15, choices=MODES, default='tarif_ville')
+    missions = models.CharField(max_length=10, choices=MISSIONS_CONCERNEES, default='toutes')
+    # Immatriculation et description du véhicule demandées (location…), reprises sur l'ordre de mission
+    infos_vehicule = models.BooleanField(default=False)
+    rattachees = models.ManyToManyField(RubriqueFrais, blank=True, related_name='moyens')
+    actif = models.BooleanField(default=True)
+    ordre = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['ordre', 'libelle']
+        verbose_name = 'moyen de transport'
+
+    def __str__(self):
+        return self.libelle
+
+    def pour(self, type_mission):
+        return self.missions in ('toutes', type_mission)
+
+
 class LigneCalcul(models.Model):
     """Récapitulatif financier figé d'une version soumise (une ligne par rubrique)."""
     RUBRIQUES = [('per_diem', 'Indemnités journalières'), ('transport', 'Transport'), ('visa', 'Frais de visa'),
@@ -73,7 +134,8 @@ class LigneCalcul(models.Model):
     version_contenu = models.ForeignKey('demandes.VersionContenu', on_delete=models.CASCADE,
                                         related_name='lignes_calcul')
     ordre = models.PositiveIntegerField(default=0)
-    rubrique = models.CharField(max_length=12, choices=RUBRIQUES)
+    # per_diem, transport, ou code d'une rubrique de frais (RubriqueFrais.code)
+    rubrique = models.CharField(max_length=40)
     libelle = models.CharField(max_length=255)
     base = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     unite = models.CharField(max_length=20, blank=True)

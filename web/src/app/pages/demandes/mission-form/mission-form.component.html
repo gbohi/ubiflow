@@ -9,7 +9,15 @@
     <dd class="col-sm-8">du {{ dateHeure(mission['depart_le']) }} au {{ dateHeure(mission['retour_le']) }}
       @if (mission['nombre_jours']) { <span class="badge bg-light text-dark ms-1">{{ mission['nombre_jours'] }} jour(s)</span> }</dd>
     <dt class="col-sm-4 text-muted fw-normal">Transport</dt>
-    <dd class="col-sm-8">{{ libelleMoyen(mission['moyen_transport']) }} · {{ mission['trajet'] === 'aller_simple' ? 'aller simple' : 'aller-retour' }}</dd>
+    <dd class="col-sm-8">{{ libelleMoyen() }} · {{ mission['trajet'] === 'aller_simple' ? 'aller simple' : 'aller-retour' }}</dd>
+    @if (mission['infos_vehicule']) {
+      <dt class="col-sm-4 text-muted fw-normal">Véhicule</dt>
+      <dd class="col-sm-8">
+        @if (mission['vehicule_immatriculation'] || mission['vehicule_description']) {
+          {{ mission['vehicule_description'] || '—' }} · <span class="fw-semibold">{{ mission['vehicule_immatriculation'] || 'immatriculation à compléter' }}</span>
+        } @else { <span class="text-warning-emphasis"><i class="ri-error-warning-line"></i> À compléter</span> }
+      </dd>
+    }
   </dl>
   <app-recap-mission [calcul]="calculFige"></app-recap-mission>
 } @else {
@@ -49,9 +57,11 @@
     </div>
     <div class="col-md-6">
       <label class="form-label" for="mi-moyen">Moyen de transport <span class="text-danger">*</span></label>
-      <select id="mi-moyen" class="form-select" [(ngModel)]="mission['moyen_transport']" (ngModelChange)="changer()">
+      <select id="mi-moyen" class="form-select" [ngModel]="mission['moyen_transport']" (ngModelChange)="changerMoyen($event)"
+              [class.is-invalid]="erreur('moyen_transport')">
         @for (m of moyens; track m.code) { <option [ngValue]="m.code">{{ m.libelle }}</option> }
       </select>
+      @if (erreur('moyen_transport')) { <div class="invalid-feedback">{{ erreur('moyen_transport') }}</div> }
     </div>
     <div class="col-md-6">
       <label class="form-label" for="mi-trajet">Trajet</label>
@@ -60,7 +70,19 @@
       </select>
     </div>
 
-    @if (typeMission === 'locale' && mission['moyen_transport'] === 'vehicule_personnel') {
+    @if (moyen?.infos_vehicule) {
+      <div class="col-md-4">
+        <label class="form-label" for="mi-immat">Immatriculation</label>
+        <input id="mi-immat" class="form-control text-uppercase" maxlength="20" [(ngModel)]="mission['vehicule_immatriculation']"
+               placeholder="Ex. : AB 1234 CI">
+      </div>
+      <div class="col-md-8">
+        <label class="form-label" for="mi-veh">Description du véhicule</label>
+        <input id="mi-veh" class="form-control" maxlength="255" [(ngModel)]="mission['vehicule_description']" placeholder="Marque, modèle, loueur…">
+      </div>
+      <div class="col-12 form-text mt-1">Facultatif maintenant : vous pourrez compléter ces informations après la soumission ; elles figurent sur l'ordre de mission.</div>
+    }
+    @if (typeMission === 'locale' && modeTransport === 'kilometrique') {
       <div class="col-md-4">
         <label class="form-label" for="mi-km">Distance (km, aller)</label>
         <input id="mi-km" type="number" min="0" class="form-control" [(ngModel)]="mission['distance_km']" (ngModelChange)="changer()"
@@ -75,12 +97,11 @@
         </div>
       }
     }
-    @if (typeMission === 'locale' && mission['moyen_transport'] !== 'vehicule_personnel' && mission['moyen_transport'] !== 'vehicule_service'
-         && transportManuel()) {
+    @if (typeMission === 'locale' && transportManuel()) {
       <div class="col-md-4">
         <label class="form-label" for="mi-tr-man">Montant du transport (XOF)</label>
         <input id="mi-tr-man" type="number" min="0" class="form-control" [(ngModel)]="mission['montant_transport_manuel']" (ngModelChange)="changer()">
-        <div class="form-text">Aucun tarif défini pour cette ville.</div>
+        <div class="form-text">{{ modeTransport === 'saisi' ? 'Montant prévu (devis, location…).' : 'Aucun tarif défini pour cette ville.' }}</div>
       </div>
       <div class="col-md-8">
         <label class="form-label" for="mi-just-tr">Justification <span class="text-danger">*</span></label>
@@ -109,14 +130,19 @@
       </div>
       @for (f of mission['frais']; track $index; let i = $index) {
         <div class="row g-2 mb-2 align-items-center">
-          <div class="col-md-3"><select class="form-select form-select-sm" [(ngModel)]="f.rubrique" (ngModelChange)="changer()" [attr.aria-label]="'Rubrique ' + (i + 1)">
-            @for (r of rubriquesAutorisees; track r) { <option [ngValue]="r">{{ rubriques[r] }}</option> }</select></div>
+          <div class="col-md-3"><select class="form-select form-select-sm" [ngModel]="f.rubrique" (ngModelChange)="changerRubrique(f, $event)" [attr.aria-label]="'Rubrique ' + (i + 1)">
+            @for (r of rubriquesLigne(f); track r.code) { <option [ngValue]="r.code">{{ r.libelle }}</option> }</select>
+            @if (f.auto) { <div class="small text-info mt-1" [title]="'Ajoutée avec ' + libelleOrigine(f.origine)"><i class="ri-magic-line"></i> Ajoutée automatiquement</div> }</div>
           <div class="col-md-4"><input class="form-control form-control-sm" placeholder="Description" [(ngModel)]="f.description" (ngModelChange)="changer()"></div>
-          <div class="col-md-3"><input type="number" min="0" class="form-control form-control-sm" placeholder="Montant" [(ngModel)]="f.montant" (ngModelChange)="changer()"></div>
-          <div class="col-md-1"><input class="form-control form-control-sm text-uppercase" maxlength="3" [(ngModel)]="f.devise" (ngModelChange)="changer()" aria-label="Devise"></div>
+          @if (modeLigne(f) === 'saisi') {
+            <div class="col-md-3"><input type="number" min="0" class="form-control form-control-sm" placeholder="Montant" [(ngModel)]="f.montant" (ngModelChange)="changer()"></div>
+            <div class="col-md-1"><input class="form-control form-control-sm text-uppercase" maxlength="3" [(ngModel)]="f.devise" (ngModelChange)="changer()" aria-label="Devise"></div>
+          } @else {
+            <div class="col-md-4 small text-muted">{{ forfait(f) }}</div>
+          }
           <div class="col-md-1 text-end"><button type="button" class="btn btn-sm btn-light" (click)="retirerFrais(i)" title="Retirer"><i class="ri-delete-bin-line"></i></button></div>
         </div>
-      } @empty { <p class="small text-muted mb-0">Hébergement, visa, billet d'avion… (facultatif)</p> }
+      } @empty { <p class="small text-muted mb-0">Hébergement, péage, visa, billet d'avion… (facultatif)</p> }
       @if (erreur('frais')) { <div class="text-danger small">{{ erreur('frais') }}</div> }
     </div>
 

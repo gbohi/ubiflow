@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from api.models import ParametreSysteme
 
-from .models import ForfaitTransportHorsPays, PerDiem, TarifKilometrique, TarifTransportVille, TauxChange
+from .models import ForfaitTransportHorsPays, PerDiem, TarifKilometrique, TarifRubrique, TarifTransportVille, TauxChange
 
 
 def en_vigueur(modele, d, **cle):
@@ -39,12 +39,29 @@ def per_diem(type_mission, categorie, d):
     return entree(en_vigueur(PerDiem, d, type_mission=type_mission, categorie=categorie))
 
 
-def tarif_km(type_mission, categorie, d):
-    """Tarif propre à la catégorie s'il existe, sinon tarif commun à toutes les catégories."""
-    ligne = None
+def tarif_km(type_mission, categorie, d, moyen=None):
+    """
+    Tarif kilométrique le plus précis disponible : moyen + catégorie, moyen seul (toutes
+    catégories), catégorie seule (tous moyens au km), puis tarif commun.
+    """
+    essais = []
+    if moyen is not None:
+        if categorie is not None:
+            essais.append({'moyen': moyen, 'categorie': categorie})
+        essais.append({'moyen': moyen, 'categorie__isnull': True})
     if categorie is not None:
-        ligne = en_vigueur(TarifKilometrique, d, type_mission=type_mission, categorie=categorie)
-    return entree(ligne or en_vigueur(TarifKilometrique, d, type_mission=type_mission, categorie__isnull=True))
+        essais.append({'moyen__isnull': True, 'categorie': categorie})
+    essais.append({'moyen__isnull': True, 'categorie__isnull': True})
+    for cle in essais:
+        ligne = en_vigueur(TarifKilometrique, d, type_mission=type_mission, **cle)
+        if ligne is not None:
+            return entree(ligne)
+    return None
+
+
+def tarif_rubrique(rubrique, d):
+    """Forfait en vigueur d'une rubrique de frais (fixe ou par jour)."""
+    return entree(en_vigueur(TarifRubrique, d, rubrique=rubrique), rubrique.libelle)
 
 
 def tarif_ville(ville, d):

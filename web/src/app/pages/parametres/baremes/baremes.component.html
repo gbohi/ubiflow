@@ -94,6 +94,23 @@
               <select id="b-tm" class="form-select" [(ngModel)]="fiche.type_mission">
                 <option ngValue="locale">Mission locale</option><option ngValue="hors_pays">Mission hors pays</option></select></div>
           }
+          @if (onglet.code === 'kilometrique') {
+            <div class="col-md-6"><label class="form-label" for="b-moy">Moyen de transport</label>
+              <select id="b-moy" class="form-select" [(ngModel)]="fiche.moyen" [class.is-invalid]="erreur('moyen')">
+                <option [ngValue]="null">Tous les moyens au kilomètre</option>
+                @for (m of moyensKm; track m.id) { <option [ngValue]="m.id">{{ m.libelle }}</option> }
+              </select>
+              @if (erreur('moyen')) { <div class="invalid-feedback">{{ erreur('moyen') }}</div> }</div>
+          }
+          @if (onglet.code === 'rubriques') {
+            <div class="col-12"><label class="form-label" for="b-rub">Rubrique</label>
+              <select id="b-rub" class="form-select" [(ngModel)]="fiche.rubrique" [class.is-invalid]="erreur('rubrique')">
+                @for (r of rubriquesForfait; track r.id) {
+                  <option [ngValue]="r.id">{{ r.libelle }} ({{ r.mode_montant === 'par_jour' ? 'par jour' : 'forfait' }})</option> }
+              </select>
+              @if (erreur('rubrique')) { <div class="invalid-feedback">{{ erreur('rubrique') }}</div> }
+              @if (!rubriquesForfait.length) { <div class="form-text text-danger">Aucune rubrique « forfait » ou « par jour » : créez-la dans Transport et frais.</div> }</div>
+          }
           @if (onglet.code === 'per-diem' || onglet.code === 'kilometrique') {
             <div class="col-md-6"><label class="form-label" for="b-cat">Catégorie</label>
               <select id="b-cat" class="form-select" [(ngModel)]="fiche.categorie" [class.is-invalid]="erreur('categorie')">
@@ -115,7 +132,7 @@
               <input id="b-taux" type="number" min="0" step="0.000001" class="form-control" [(ngModel)]="fiche.taux" [class.is-invalid]="erreur('taux')">
               @if (erreur('taux')) { <div class="invalid-feedback">{{ erreur('taux') }}</div> }</div>
           } @else {
-            <div class="col-md-8"><label class="form-label" for="b-mt">Montant{{ onglet.code === 'kilometrique' ? ' par km' : '' }}</label>
+            <div class="col-md-8"><label class="form-label" for="b-mt">Montant{{ onglet.code === 'kilometrique' ? ' par km' : '' }}{{ onglet.code === 'rubriques' && rubriqueParJour ? ' par jour' : '' }}</label>
               <input id="b-mt" type="number" min="0" class="form-control" [(ngModel)]="fiche.montant" [class.is-invalid]="erreur('montant')">
               @if (erreur('montant')) { <div class="invalid-feedback">{{ erreur('montant') }}</div> }</div>
             <div class="col-md-4"><label class="form-label" for="b-dv">Devise</label>

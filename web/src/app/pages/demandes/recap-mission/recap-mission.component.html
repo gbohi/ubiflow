@@ -16,7 +16,7 @@
           <tbody>
             @for (l of calcul.lignes; track $index) {
               <tr>
-                <td class="text-nowrap">{{ rubriques[l.rubrique] || l.rubrique }}</td>
+                <td class="text-nowrap">{{ $any(l).rubrique_libelle || rubriques[l.rubrique] || l.rubrique }}</td>
                 <td class="small">{{ l.libelle }}
                   @if (l.signalement) { <i class="ri-error-warning-line text-warning ms-1" [title]="l.signalement"></i> }</td>
                 <td class="text-end text-nowrap">

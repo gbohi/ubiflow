@@ -345,7 +345,7 @@ def generer(demande, user):
     # ── Mission ──
     mission = (demande.donnees or {}).get('mission') if demande.type_demande.famille == 'mission' else None
     if mission:
-        from missions.calcul import MOYENS
+        from missions.calcul import libelle_moyen, libelle_rubrique
         h += _section('Mission')
         trajet = f"{mission.get('ville_depart_libelle', '—')} → {mission.get('ville_destination_libelle', '—')}"
         if mission.get('pays_destination_libelle') and (demande.type_demande.parametres or {}).get('type_mission') == 'hors_pays':
@@ -353,13 +353,15 @@ def generer(demande, user):
         h.append(_grille([('Trajet', trajet),
                           ('Période', f"du {_date_iso(mission.get('depart_le'), True)} au {_date_iso(mission.get('retour_le'), True)}"
                                       + (f" — {mission['nombre_jours']} jour(s)" if mission.get('nombre_jours') else '')),
-                          ('Transport', f"{MOYENS.get(mission.get('moyen_transport'), mission.get('moyen_transport') or '—')}, "
+                          ('Transport', f"{mission.get('moyen_transport_libelle') or libelle_moyen(mission.get('moyen_transport'))}, "
                                         f"{'aller simple' if mission.get('trajet') == 'aller_simple' else 'aller-retour'}"),
+                          *([('Véhicule', ' — '.join(x for x in (mission.get('vehicule_description'),
+                                                                   mission.get('vehicule_immatriculation')) if x) or 'à compléter')]
+                            if mission.get('infos_vehicule') else []),
                           ('Motif', mission.get('motif'))], largeur, 2))
         calcul = demande.version_courante.calcul if demande.version_courante_id else None
         if calcul and calcul.get('lignes'):
-            from missions.calcul import RUBRIQUES_FRAIS
-            rubriques = {'per_diem': 'Indemnités journalières', 'transport': 'Transport', **RUBRIQUES_FRAIS}
+            rubriques = {code: libelle_rubrique(code) for code in {l['rubrique'] for l in calcul['lignes']}}
             ref = calcul.get('devise_reference', devise)
             devises = any(l['devise'] != ref for l in calcul['lignes'])
             lignes = [[rubriques.get(l['rubrique'], l['rubrique']), l['libelle']]

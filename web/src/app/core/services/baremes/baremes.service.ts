@@ -9,12 +9,13 @@ import { Observable } from 'rxjs';
 import { ERREURS_DETAILLEES } from 'src/app/core/helpers/error.interceptor';
 import { environment } from 'src/environments/environment';
 
-export type CodeBareme = 'per-diem' | 'kilometrique' | 'transport-ville' | 'forfait-hors-pays' | 'taux-change';
+export type CodeBareme = 'per-diem' | 'kilometrique' | 'transport-ville' | 'forfait-hors-pays' | 'rubriques' | 'taux-change';
 
 export interface LigneBareme {
   id?: number; date_effet: string; motif: string; modifie_par_nom?: string | null; modifie_le?: string;
   montant?: string; devise?: string; taux?: string; type_mission?: string; type_mission_libelle?: string;
   categorie?: number | null; categorie_libelle?: string; ville?: number; ville_libelle?: string;
+  moyen?: number | null; moyen_libelle?: string; rubrique?: number; rubrique_libelle?: string;
   precedente?: { id: number; date_effet: string; valeur: string; devise: string } | null;
   en_vigueur?: boolean; supprimable?: boolean;
 }
@@ -42,16 +43,37 @@ export interface Calcul {
   mission?: any; champs?: Record<string, string>;
 }
 
-export const MOYENS_TRANSPORT = [
-  { code: 'transport_commun', libelle: 'Transport en commun' }, { code: 'vehicule_personnel', libelle: 'Véhicule personnel' },
-  { code: 'vehicule_service', libelle: 'Véhicule de service' }, { code: 'avion', libelle: 'Avion' }, { code: 'autre', libelle: 'Autre' },
+/** Moyen de transport paramétrable (Paramètres › Transport et frais) */
+export interface MoyenTransport {
+  id?: number; code?: string; libelle: string; mode_calcul: 'kilometrique' | 'tarif_ville' | 'aucun' | 'saisi';
+  mode_calcul_libelle?: string; missions: 'toutes' | 'locale' | 'hors_pays'; missions_libelle?: string;
+  infos_vehicule: boolean; rattachees: number[]; rattachees_libelles?: string[]; actif: boolean; ordre: number;
+}
+/** Rubrique de frais paramétrable */
+export interface RubriqueFrais {
+  id?: number; code?: string; libelle: string; mode_montant: 'saisi' | 'forfait' | 'par_jour'; mode_montant_libelle?: string;
+  missions: 'toutes' | 'locale' | 'hors_pays'; missions_libelle?: string; classement_note: 'hotel' | 'transport' | 'divers';
+  classement_note_libelle?: string; rattachees: number[]; rattachees_libelles?: string[]; actif: boolean; ordre: number;
+  tarif?: { montant: string; devise: string; date_effet: string } | null;
+}
+export const MODES_CALCUL = [
+  { code: 'kilometrique', libelle: 'Au kilomètre (véhicule personnel déclaré)' },
+  { code: 'tarif_ville', libelle: 'Tarif de la ville de destination' },
+  { code: 'saisi', libelle: 'Montant saisi par le demandeur (avec justification)' },
+  { code: 'aucun', libelle: 'Aucune indemnité de transport' },
 ];
-export const RUBRIQUES_FRAIS: Record<string, string> = {
-  visa: 'Frais de visa', aerien: 'Transport aérien', hebergement: 'Hébergement', autres: 'Autres frais',
-};
-export const FRAIS_PAR_TYPE: Record<string, string[]> = {
-  locale: ['hebergement', 'autres'], hors_pays: ['visa', 'aerien', 'hebergement', 'autres'],
-};
+export const MODES_MONTANT = [
+  { code: 'saisi', libelle: 'Montant saisi par le demandeur' },
+  { code: 'forfait', libelle: 'Forfait du barème' },
+  { code: 'par_jour', libelle: 'Forfait du barème × nombre de jours' },
+];
+export const MISSIONS_CONCERNEES = [
+  { code: 'toutes', libelle: 'Toutes les missions' }, { code: 'locale', libelle: 'Missions locales' },
+  { code: 'hors_pays', libelle: 'Missions hors pays' },
+];
+export const CLASSEMENTS_NOTE = [
+  { code: 'hotel', libelle: 'Hôtel' }, { code: 'transport', libelle: 'Transport' }, { code: 'divers', libelle: 'Divers' },
+];
 
 const detaille = () => ({ context: new HttpContext().set(ERREURS_DETAILLEES, true) });
 
@@ -113,6 +135,24 @@ export class BaremesService {
                 : this.http.post<Distance>(`${this.api}/distances/`, d, detaille());
   }
   supprimerDistance(id: number) { return this.http.delete(`${this.api}/distances/${id}/`); }
+
+  // ── Moyens de transport et rubriques de frais ─────────────
+  moyensTransport(f: { actifs?: number; type_mission?: string } = {}): Observable<MoyenTransport[]> {
+    return this.http.get<MoyenTransport[]>(`${this.api}/moyens-transport/`, { params: this.params(f) });
+  }
+  enregistrerMoyen(m: MoyenTransport): Observable<MoyenTransport> {
+    return m.id ? this.http.patch<MoyenTransport>(`${this.api}/moyens-transport/${m.id}/`, m, detaille())
+                : this.http.post<MoyenTransport>(`${this.api}/moyens-transport/`, m, detaille());
+  }
+  supprimerMoyen(id: number) { return this.http.delete(`${this.api}/moyens-transport/${id}/`); }
+  rubriquesFrais(f: { actifs?: number; type_mission?: string } = {}): Observable<RubriqueFrais[]> {
+    return this.http.get<RubriqueFrais[]>(`${this.api}/rubriques-frais/`, { params: this.params(f) });
+  }
+  enregistrerRubrique(r: RubriqueFrais): Observable<RubriqueFrais> {
+    return r.id ? this.http.patch<RubriqueFrais>(`${this.api}/rubriques-frais/${r.id}/`, r, detaille())
+                : this.http.post<RubriqueFrais>(`${this.api}/rubriques-frais/`, r, detaille());
+  }
+  supprimerRubrique(id: number) { return this.http.delete(`${this.api}/rubriques-frais/${id}/`); }
 
   // ── Calcul des missions ───────────────────────────────────
   calculer(typeDemande: number, mission: any, demande?: number | null): Observable<Calcul> {

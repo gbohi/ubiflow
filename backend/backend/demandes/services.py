@@ -625,4 +625,9 @@ def actions_possibles(demande, user):
         'dupliquer': demandeur and s != StatutDemande.BROUILLON,
         'ajouter_document': peut_ajouter_document(demande, user),
         'commenter': True,
+        # Véhicule (location…) : complétable après la soumission, tant que la demande vit
+        'vehicule': bool(((demande.donnees or {}).get('mission') or {}).get('infos_vehicule'))
+                    and (demande.demandeur_id == user.pk or demande.cree_par_id == user.pk or is_admin(user))
+                    and s not in (StatutDemande.BROUILLON, StatutDemande.A_CORRIGER, StatutDemande.REJETEE,
+                                  StatutDemande.ANNULEE, StatutDemande.CLOTUREE),
     }

@@ -267,7 +267,7 @@
           </div>
         </div>
       }
-      @if (demande.actions?.soumettre || demande.actions?.annuler || demande.actions?.dupliquer || demande.actions?.supprimer
+      @if (demande.actions?.soumettre || demande.actions?.annuler || demande.actions?.dupliquer || demande.actions?.supprimer || demande.actions?.vehicule
            || demande.actions?.demander_annulation || demande.actions?.frais_complementaires) {
         <div class="lst-carte p-3 mb-3">
           <div class="d-grid gap-2">
@@ -287,6 +287,9 @@
             @if (demande.actions?.demander_annulation) {
               <a class="btn btn-outline-secondary" routerLink="/demandes/nouvelle" [queryParams]="{ code: 'ANN', parent: demande.id }">
                 <i class="ri-close-circle-line me-1"></i>Demander l'annulation</a>
+            }
+            @if (demande.actions?.vehicule) {
+              <button type="button" class="btn btn-outline-primary" (click)="ouvrirVehicule()"><i class="ri-car-line me-1"></i>Compléter le véhicule</button>
             }
             @if (demande.actions?.dupliquer) {
               <button type="button" class="btn btn-light" (click)="dupliquer()"><i class="ri-file-copy-line me-1"></i>Dupliquer en nouvelle demande</button>
@@ -392,6 +395,26 @@
 </div>
 
 <!-- Annulation -->
+<div bsModal #vehiculeModal="bs-modal" class="modal fade">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title">Véhicule de la mission</h5>
+        <button type="button" class="btn-close" aria-label="Fermer" (click)="vehiculeModal.hide()"></button></div>
+      <div class="modal-body">
+        <label class="form-label" for="veh-immat">Immatriculation</label>
+        <input id="veh-immat" class="form-control text-uppercase mb-3" maxlength="20" [(ngModel)]="vehicule.vehicule_immatriculation">
+        <label class="form-label" for="veh-desc">Description</label>
+        <input id="veh-desc" class="form-control" maxlength="255" [(ngModel)]="vehicule.vehicule_description" placeholder="Marque, modèle, loueur…">
+        <p class="small text-muted mt-2 mb-0">Sans effet sur les montants ni sur le circuit ; repris sur l'ordre de mission et tracé dans l'historique.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" (click)="vehiculeModal.hide()">Annuler</button>
+        <button type="button" class="btn btn-primary" [disabled]="enCours" (click)="enregistrerVehicule()">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div bsModal #annulationModal="bs-modal" class="modal fade">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">

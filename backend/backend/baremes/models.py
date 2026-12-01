@@ -35,14 +35,19 @@ class PerDiem(LigneBareme):
 
 
 class TarifKilometrique(LigneBareme):
-    """Tarif par km (véhicule personnel). Catégorie vide = toutes les catégories."""
+    """
+    Tarif par km d'un moyen « au kilomètre » (voiture, moto…). Moyen vide = tous les
+    moyens au kilomètre ; catégorie vide = toutes les catégories.
+    """
     type_mission = models.CharField(max_length=10, choices=TYPES_MISSION, default='locale')
+    moyen = models.ForeignKey('missions.MoyenTransport', on_delete=models.PROTECT, null=True, blank=True,
+                              related_name='tarifs_km')
     categorie = models.ForeignKey('api.Categoriesalarie', on_delete=models.PROTECT, null=True, blank=True,
                                   related_name='tarifs_km')
     montant = models.DecimalField(max_digits=10, decimal_places=2)
     devise = models.CharField(max_length=3)
 
-    CLE = ('type_mission', 'categorie')
+    CLE = ('type_mission', 'moyen', 'categorie')
 
     def __str__(self):
         return f"Tarif kilométrique {self.get_type_mission_display().lower()} · {self.categorie or 'toutes catégories'} : {self.montant} {self.devise}/km"
@@ -69,6 +74,18 @@ class ForfaitTransportHorsPays(LigneBareme):
 
     def __str__(self):
         return f"Forfait transport hors pays : {self.montant:,.0f} {self.devise}".replace(',', ' ')
+
+
+class TarifRubrique(LigneBareme):
+    """Montant d'une rubrique de frais au forfait (fixe ou par jour)."""
+    rubrique = models.ForeignKey('missions.RubriqueFrais', on_delete=models.PROTECT, related_name='tarifs')
+    montant = models.DecimalField(max_digits=14, decimal_places=2)
+    devise = models.CharField(max_length=3)
+
+    CLE = ('rubrique',)
+
+    def __str__(self):
+        return f"{self.rubrique} : {self.montant:,.0f} {self.devise}".replace(',', ' ')
 
 
 class TauxChange(LigneBareme):

@@ -8,7 +8,7 @@ import { Component, DestroyRef, Input, OnChanges, OnInit, inject } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, debounceTime, switchMap, catchError, of } from 'rxjs';
 import {
-  BaremesService, Calcul, FRAIS_PAR_TYPE, MOYENS_TRANSPORT, RUBRIQUES_FRAIS, Ville,
+  BaremesService, Calcul, MoyenTransport, RubriqueFrais, Ville,
 } from 'src/app/core/services/baremes/baremes.service';
 
 /** ISO (avec fuseau) → valeur d'un champ datetime-local */
@@ -41,13 +41,26 @@ export class MissionFormComponent implements OnInit, OnChanges {
   villes: Ville[] = [];
   calcul: Calcul | null = null;
   calculEnCours = false;
-  readonly moyens = MOYENS_TRANSPORT;
-  readonly rubriques = RUBRIQUES_FRAIS;
+  /** Moyens et rubriques actifs pour ce type de mission (paramétrables) */
+  moyens: MoyenTransport[] = [];
+  rubriques: RubriqueFrais[] = [];
   private readonly recalcul$ = new Subject<void>();
   private preparee: any = null;
 
   ngOnInit(): void {
     this.service.villes().subscribe(v => this.villes = v);
+    if (!this.lectureSeule) {
+      const f = { actifs: 1, type_mission: this.typeMission };
+      this.service.moyensTransport(f).subscribe(m => {
+        this.moyens = m;
+        // Nouvelle demande : rubriques du moyen proposé par défaut
+        if (!(this.mission['frais'] as any[]).length) this.rattacherMoyen(null, this.mission['moyen_transport']);
+      });
+      this.service.rubriquesFrais(f).subscribe(r => {
+        this.rubriques = r;
+        if (!(this.mission['frais'] as any[]).length) this.rattacherMoyen(null, this.mission['moyen_transport']);
+      });
+    }
     this.recalcul$.pipe(
       debounceTime(400),
       switchMap(() => { this.calculEnCours = true;
@@ -99,7 +112,69 @@ export class MissionFormComponent implements OnInit, OnChanges {
     return this._cacheDestination.v;
   }
 
-  get rubriquesAutorisees(): string[] { return FRAIS_PAR_TYPE[this.typeMission]; }
+  // ── Moyens de transport et rubriques ──
+  get moyen(): MoyenTransport | undefined { return this.moyens.find(m => m.code === this.mission['moyen_transport']); }
+  get modeTransport(): string | undefined { return this.moyen?.mode_calcul; }
+  rubrique(code: string): RubriqueFrais | undefined { return this.rubriques.find(r => r.code === code); }
+
+  /** Rubriques proposées sur une ligne : actives pour le type de mission (+ celle de la ligne si désactivée depuis) */
+  rubriquesLigne(f: any): { code: string; libelle: string }[] {
+    const liste: { code: string; libelle: string }[] = this.rubriques.map(r => ({ code: r.code!, libelle: r.libelle }));
+    return liste.some(r => r.code === f.rubrique) || !f.rubrique ? liste : [{ code: f.rubrique, libelle: f.libelle || f.rubrique }, ...liste];
+  }
+
+  /** Origine d'une ligne ajoutée automatiquement : « m:code » (moyen) ou « r:code » (rubrique) */
+  libelleOrigine(origine: string): string {
+    const [type, code] = [origine?.slice(0, 2), origine?.slice(2)];
+    if (type === 'm:') return this.moyens.find(m => m.code === code)?.libelle ?? code;
+    return this.rubrique(code)?.libelle ?? code;
+  }
+
+  /** Ajoute les rubriques rattachées (un seul niveau) absentes, marquées « ajoutée automatiquement » */
+  private ajouterRattachees(ids: number[], origine: string): void {
+    const frais = this.mission['frais'] as any[];
+    for (const id of ids) {
+      const r = this.rubriques.find(x => x.id === id);
+      if (!r || frais.some(f => f.rubrique === r.code)) continue;
+      frais.push({ rubrique: r.code, montant: null, devise: 'XOF', description: '', auto: true, origine });
+    }
+  }
+
+  /** Retire les lignes ajoutées automatiquement par une origine (non modifiées par le demandeur) */
+  private retirerAuto(origine: string): void {
+    const frais = this.mission['frais'] as any[];
+    for (let i = frais.length - 1; i >= 0; i--) {
+      const f = frais[i];
+      if (f.auto && f.origine === origine && (f.montant === null || f.montant === '' || f.montant === undefined) && !f.description) {
+        frais.splice(i, 1);
+      }
+    }
+  }
+
+  rattacherMoyen(avant: string | null, apres: string): void {
+    if (!this.moyens.length || !this.rubriques.length) return;
+    if (avant) this.retirerAuto(`m:${avant}`);
+    const m = this.moyens.find(x => x.code === apres);
+    if (m) this.ajouterRattachees(m.rattachees, `m:${m.code}`);
+  }
+
+  changerMoyen(code: string): void {
+    const avant = this.mission['moyen_transport'];
+    this.mission['moyen_transport'] = code;
+    this.rattacherMoyen(avant, code);
+    this.changer();
+  }
+
+  changerRubrique(f: any, code: string): void {
+    const avant = f.rubrique;
+    f.rubrique = code;
+    f.auto = false;   // choisie par le demandeur
+    f.origine = '';
+    if (avant && !(this.mission['frais'] as any[]).some(x => x !== f && x.rubrique === avant && !x.auto)) this.retirerAuto(`r:${avant}`);
+    const r = this.rubrique(code);
+    if (r) this.ajouterRattachees(r.rattachees, `r:${r.code}`);
+    this.changer();
+  }
 
   get distanceReferentiel(): number | null | undefined { return this.calcul?.mission?.distance_referentiel_km; }
 
@@ -107,6 +182,8 @@ export class MissionFormComponent implements OnInit, OnChanges {
 
   /** Ville de destination sans tarif de transport : montant saisi avec justification */
   transportManuel(): boolean {
+    if (this.modeTransport === 'saisi') return true;
+    if (this.modeTransport !== 'tarif_ville') return false;
     const m = this.mission['montant_transport_manuel'];
     return (m !== null && m !== undefined && m !== '')
       || !!this.calcul?.erreurs.some(e => e.startsWith('Aucun tarif de transport'));
@@ -118,10 +195,29 @@ export class MissionFormComponent implements OnInit, OnChanges {
   changer(): void { if (!this.lectureSeule) this.recalcul$.next(); }
 
   ajouterFrais(): void {
-    (this.mission['frais'] as any[]).push({ rubrique: this.rubriquesAutorisees[0], montant: null, devise: 'XOF', description: '' });
+    const frais = this.mission['frais'] as any[];
+    const libre = this.rubriques.find(r => !frais.some(f => f.rubrique === r.code)) ?? this.rubriques[0];
+    if (!libre) return;
+    const ligne = { rubrique: '', montant: null, devise: 'XOF', description: '', auto: false, origine: '' };
+    frais.push(ligne);
+    this.changerRubrique(ligne, libre.code!);
   }
 
-  retirerFrais(i: number): void { (this.mission['frais'] as any[]).splice(i, 1); this.changer(); }
+  retirerFrais(i: number): void {
+    const frais = this.mission['frais'] as any[];
+    const [f] = frais.splice(i, 1);
+    if (f && !f.auto && !frais.some(x => x.rubrique === f.rubrique && !x.auto)) this.retirerAuto(`r:${f.rubrique}`);
+    this.changer();
+  }
+
+  /** Montant d'une rubrique au barème (forfait ou par jour) pour l'affichage */
+  forfait(f: any): string {
+    const r = this.rubrique(f.rubrique);
+    if (!r?.tarif) return 'Aucun forfait au barème';
+    const t = `${Number(r.tarif.montant).toLocaleString('fr-FR')} ${r.tarif.devise}`;
+    return r.mode_montant === 'par_jour' ? `${t} × jours` : `Forfait ${t}`;
+  }
+  modeLigne(f: any): string { return this.rubrique(f.rubrique)?.mode_montant ?? f.mode ?? 'saisi'; }
 
   erreur(cle: string): string | null {
     const e = this.erreurs?.mission?.[cle] ?? this.calcul?.champs?.[cle];
@@ -134,6 +230,6 @@ export class MissionFormComponent implements OnInit, OnChanges {
   }
 
   // ── Lecture seule ──
-  libelleMoyen(code: string): string { return this.moyens.find(m => m.code === code)?.libelle ?? code ?? '—'; }
+  libelleMoyen(): string { return this.mission['moyen_transport_libelle'] || this.mission['moyen_transport'] || '—'; }
   dateHeure(v: string): string { return v ? new Date(v).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—'; }
 }

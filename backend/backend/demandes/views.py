@@ -6,7 +6,7 @@ from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
-from api.permissions import IsAuthenticated, ReadAuthenticatedWriteAdminWorkflow, voit_toutes_les_demandes
+from api.permissions import IsAuthenticated, ReadAuthenticatedWriteAdminWorkflow, is_admin, voit_toutes_les_demandes
 from audit.services import infos_requete, journaliser
 from workflow import moteur
 from workflow.erreurs import ErreurMetier, Interdit
@@ -251,6 +251,31 @@ class DemandeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         corriger_montant_approuve(self.get_object(), request.user, request.data.get('montant'),
                                   request.data.get('motif', ''), infos_requete(request))
         return self._detail(self.get_object())
+
+    @action(detail=True, methods=['patch'])
+    def vehicule(self, request, pk=None):
+        """
+        PATCH /demandes/{id}/vehicule/  { vehicule_immatriculation, vehicule_description }
+        Complète les informations du véhicule (location…) après la soumission : sans effet
+        sur les montants ni sur le circuit, tracé dans l'historique, repris sur l'ordre de mission.
+        """
+        demande = self.get_object()
+        m = (demande.donnees or {}).get('mission') or {}
+        if not m.get('infos_vehicule'):
+            raise ErreurMetier("Ce moyen de transport ne demande pas d'informations sur le véhicule.")
+        if not (request.user.pk in (demande.demandeur_id, demande.cree_par_id) or is_admin(request.user)):
+            raise Interdit("Seul le demandeur (ou l'initiateur) complète les informations du véhicule.")
+        if demande.statut in (StatutDemande.REJETEE, StatutDemande.ANNULEE, StatutDemande.CLOTUREE):
+            raise ErreurMetier("La demande n'est plus modifiable.")
+        avant = (m.get('vehicule_immatriculation', ''), m.get('vehicule_description', ''))
+        m['vehicule_immatriculation'] = str(request.data.get('vehicule_immatriculation', request.data.get('immatriculation')) or '').strip().upper()[:20]
+        m['vehicule_description'] = str(request.data.get('vehicule_description', request.data.get('description')) or '').strip()[:255]
+        demande.donnees = {**demande.donnees, 'mission': m}
+        demande.save(update_fields=['donnees', 'updated_at'])
+        moteur.tracer(demande, 'vehicule', auteur=request.user, infos=infos_requete(request),
+                      motif=f"Véhicule : {m['vehicule_description'] or '—'} — {m['vehicule_immatriculation'] or '—'}",
+                      donnees={'avant': list(avant)})
+        return self._detail(demande)
 
     @action(detail=True, methods=['post'])
     def dupliquer(self, request, pk=None):

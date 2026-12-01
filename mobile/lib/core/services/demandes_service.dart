@@ -60,6 +60,12 @@ class DemandesService {
 
   Future<List<Map<String, dynamic>>> villes() async => _liste((await apiClient.get('/villes/')).data);
 
+  /// Moyens de transport et rubriques de frais actifs pour un type de mission (paramétrables)
+  Future<List<Map<String, dynamic>>> moyensTransport(String typeMission) async => _liste(
+      (await apiClient.get('/moyens-transport/', params: {'actifs': 1, 'type_mission': typeMission})).data);
+  Future<List<Map<String, dynamic>>> rubriquesFrais(String typeMission) async => _liste(
+      (await apiClient.get('/rubriques-frais/', params: {'actifs': 1, 'type_mission': typeMission})).data);
+
   /// Estimation des frais (sans enregistrement), recalculée pendant la saisie.
   Future<Map<String, dynamic>> calculer(int typeDemande, Map<String, dynamic> mission, {int? demande}) async =>
       _objet((await apiClient.post('/missions/calculer/',

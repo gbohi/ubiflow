@@ -273,6 +273,25 @@ export class DemandeDetailComponent implements OnInit {
     });
   }
 
+  // ── Véhicule (location…) complété après la soumission ──
+  @ViewChild('vehiculeModal', { static: false }) vehiculeModal?: ModalDirective;
+  vehicule = { vehicule_immatriculation: '', vehicule_description: '' };
+
+  ouvrirVehicule(): void {
+    const m: any = this.mission ?? {};
+    this.vehicule = { vehicule_immatriculation: m.vehicule_immatriculation ?? '', vehicule_description: m.vehicule_description ?? '' };
+    this.vehiculeModal?.show();
+  }
+
+  enregistrerVehicule(): void {
+    if (!this.demande || this.enCours) return;
+    this.enCours = true;
+    this.service.vehicule(this.demande.id, this.vehicule).subscribe({
+      next: () => { this.enCours = false; this.vehiculeModal?.hide(); this.toast.success('Véhicule enregistré.'); this.charger(); },
+      error: e => { this.enCours = false; this.toast.error(messageErreur(e)); },
+    });
+  }
+
   dupliquer(): void {
     if (!this.demande) return;
     this.service.dupliquer(this.demande.id).subscribe({

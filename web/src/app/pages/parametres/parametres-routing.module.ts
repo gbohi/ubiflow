@@ -21,6 +21,7 @@ import { WorkflowEditeurComponent } from './workflow-editeur/workflow-editeur.co
 import { JournalComponent } from './journal/journal.component';
 import { BaremesComponent } from './baremes/baremes.component';
 import { LieuxComponent } from './lieux/lieux.component';
+import { TransportFraisComponent } from './transport-frais/transport-frais.component';
 import { SocieteComponent } from './societe/societe.component';
 import { CalendrierComponent } from './calendrier/calendrier.component';
 import { PerimetresComponent } from './perimetres/perimetres.component';
@@ -59,6 +60,8 @@ const routes: Routes = [
     title: 'Barèmes | UbiFlow' },
   { path: 'lieux', component: LieuxComponent, canActivate: [RoleGuard], data: { roles: FINANCES },
     title: 'Lieux et distances | UbiFlow' },
+  { path: 'transport-frais', component: TransportFraisComponent, canActivate: [RoleGuard], data: { roles: FINANCES },
+    title: 'Transport et frais | UbiFlow' },
   { path: 'perimetres', component: PerimetresComponent, canActivate: [RoleGuard], data: { roles: ADMINS },
     title: 'Périmètres de consultation | UbiFlow' },
   { path: 'calendrier', component: CalendrierComponent, canActivate: [RoleGuard], data: { roles: ADMINS },

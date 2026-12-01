@@ -13,7 +13,7 @@ from demandes.extensions import Extension
 from workflow.erreurs import ErreurMetier
 
 from . import calcul
-from .models import LigneCalcul, Pays
+from .models import LigneCalcul, MoyenTransport, Pays
 
 
 def type_mission(type_demande):
@@ -92,7 +92,7 @@ class ExtensionMission(Extension):
              'nature': 'texte'},
             {'code': 'mission.ville_destination', 'libelle': 'Mission : ville de destination', 'nature': 'texte'},
             {'code': 'mission.moyen_transport', 'libelle': 'Mission : moyen de transport', 'nature': 'liste',
-             'options': list(calcul.MOYENS)},
+             'options': list(MoyenTransport.objects.values_list('code', flat=True))},
         ]
 
     def modification_sensible(self, ancien, nouveau):

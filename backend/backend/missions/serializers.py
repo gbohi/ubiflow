@@ -1,6 +1,8 @@
 from rest_framework import serializers
 
-from .models import Distance, LigneCalcul, Pays, Ville
+from django.utils.text import slugify
+
+from .models import Distance, LigneCalcul, MoyenTransport, Pays, RubriqueFrais, Ville
 
 
 class PaysSerializer(serializers.ModelSerializer):
@@ -66,8 +68,74 @@ class DistanceSerializer(serializers.ModelSerializer):
 
 
 class LigneCalculSerializer(serializers.ModelSerializer):
-    rubrique_libelle = serializers.CharField(source='get_rubrique_display', read_only=True)
+    rubrique_libelle = serializers.SerializerMethodField()
 
     class Meta:
         model = LigneCalcul
         exclude = ['demande']
+
+    def get_rubrique_libelle(self, obj):
+        from .calcul import libelle_rubrique
+        return libelle_rubrique(obj.rubrique)
+
+
+class _ParametrageCodeMixin:
+    """Code technique dérivé du libellé à la création, puis figé (les demandes l'enregistrent)."""
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if self.instance is not None:
+            attrs.pop('code', None)
+        else:
+            code = slugify(attrs.get('code') or attrs.get('libelle') or '').replace('-', '_')[:30]
+            if not code:
+                raise serializers.ValidationError({'libelle': 'Le libellé est obligatoire.'})
+            base, n = code, 2
+            while self.Meta.model.objects.filter(code=code).exists():
+                code = f"{base[:27]}_{n}"
+                n += 1
+            attrs['code'] = code
+        return attrs
+
+
+class RubriqueFraisSerializer(_ParametrageCodeMixin, serializers.ModelSerializer):
+    mode_montant_libelle = serializers.CharField(source='get_mode_montant_display', read_only=True)
+    missions_libelle = serializers.CharField(source='get_missions_display', read_only=True)
+    classement_note_libelle = serializers.CharField(source='get_classement_note_display', read_only=True)
+    rattachees_libelles = serializers.SerializerMethodField()
+    tarif = serializers.SerializerMethodField()
+
+    class Meta:
+        model = RubriqueFrais
+        fields = '__all__'
+        extra_kwargs = {'code': {'required': False}}
+
+    def get_rattachees_libelles(self, obj):
+        return [r.libelle for r in obj.rattachees.all()]
+
+    def get_tarif(self, obj):
+        """Forfait en vigueur aujourd'hui (rubriques au forfait), pour l'affichage."""
+        if obj.mode_montant == 'saisi':
+            return None
+        from django.utils import timezone
+        from baremes import services
+        return services.tarif_rubrique(obj, timezone.localdate())
+
+    def validate_rattachees(self, rattachees):
+        if self.instance is not None and any(r.pk == self.instance.pk for r in rattachees):
+            raise serializers.ValidationError("Une rubrique ne peut pas être rattachée à elle-même.")
+        return rattachees
+
+
+class MoyenTransportSerializer(_ParametrageCodeMixin, serializers.ModelSerializer):
+    mode_calcul_libelle = serializers.CharField(source='get_mode_calcul_display', read_only=True)
+    missions_libelle = serializers.CharField(source='get_missions_display', read_only=True)
+    rattachees_libelles = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MoyenTransport
+        fields = '__all__'
+        extra_kwargs = {'code': {'required': False}}
+
+    def get_rattachees_libelles(self, obj):
+        return [r.libelle for r in obj.rattachees.all()]

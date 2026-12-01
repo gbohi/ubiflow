@@ -89,16 +89,14 @@ def calculer(demande, cloture):
     forfaits = {'hotel': Decimal('0'), 'transport': Decimal('0'), 'divers': Decimal('0')}
     divers_detail = []
     calc = demande.version_courante.calcul if demande.version_courante_id else {}
+    from .calcul import classement_note
     for l in (calc or {}).get('lignes', []):
         montant = Decimal(l.get('montant_ref') or '0')
         if l['rubrique'] == 'per_diem':
             continue
-        if l['rubrique'] == 'transport':
-            forfaits['transport'] += montant
-        elif l['rubrique'] == 'hebergement':
-            forfaits['hotel'] += montant
-        else:  # visa, aérien, autres
-            forfaits['divers'] += montant
+        classe = classement_note(fig, l['rubrique'])   # rubrique paramétrée : hôtel, transport ou divers
+        forfaits[classe] += montant
+        if classe == 'divers':
             divers_detail.append(l['libelle'])
 
     charges = indemnites + forfaits['hotel'] + forfaits['transport'] + forfaits['divers']

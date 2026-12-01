@@ -12,8 +12,9 @@ from demandes.views import _JournalMixin
 from workflow.erreurs import ErreurMetier, Interdit
 
 from .extension import apercu
-from .models import Distance, Pays, Ville
-from .serializers import DistanceSerializer, PaysSerializer, VilleSerializer
+from .models import Distance, MoyenTransport, Pays, RubriqueFrais, Ville
+from .serializers import (DistanceSerializer, MoyenTransportSerializer, PaysSerializer, RubriqueFraisSerializer,
+                          VilleSerializer)
 
 
 class PaysViewSet(_JournalMixin, viewsets.ModelViewSet):
@@ -115,3 +116,47 @@ class CloturesAControlerView(APIView):
                            'soumise_le': c.soumise_le, 'etat': c.etat, 'etat_libelle': c.get_etat_display(),
                            'total_reel': (c.calcul or {}).get('total')})
         return Response(lignes)
+
+
+
+class _ReferentielMissionViewSet(_JournalMixin, viewsets.ModelViewSet):
+    """
+    Moyens de transport et rubriques de frais : lecture pour tous (formulaires),
+    modification par les administrateurs et l'administration financière.
+    GET ?actifs=1&type_mission=locale|hors_pays
+    """
+    permission_classes = [ReadAuthenticatedWriteAdminFinances]
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = self.queryset.model.objects.prefetch_related('rattachees')
+        p = self.request.query_params
+        if p.get('actifs') == '1':
+            qs = qs.filter(actif=True)
+        if p.get('type_mission') in ('locale', 'hors_pays'):
+            qs = qs.filter(missions__in=('toutes', p['type_mission']))
+        return qs
+
+    def utilise(self, instance):
+        raise NotImplementedError
+
+    def perform_destroy(self, instance):
+        if self.utilise(instance):
+            raise ErreurMetier("Déjà utilisé dans des demandes : il ne peut pas être supprimé (désactivez-le).")
+        super().perform_destroy(instance)
+
+
+class MoyenTransportViewSet(_ReferentielMissionViewSet):
+    queryset = MoyenTransport.objects.all()
+    serializer_class = MoyenTransportSerializer
+
+    def utilise(self, instance):
+        return Demande.objects.filter(donnees__mission__moyen_transport=instance.code).exists()
+
+
+class RubriqueFraisViewSet(_ReferentielMissionViewSet):
+    queryset = RubriqueFrais.objects.all()
+    serializer_class = RubriqueFraisSerializer
+
+    def utilise(self, instance):
+        return Demande.objects.filter(donnees__mission__frais__contains=[{'rubrique': instance.code}]).exists()

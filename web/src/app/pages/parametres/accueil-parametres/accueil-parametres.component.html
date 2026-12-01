@@ -14,7 +14,7 @@
       <h2><i [class]="g.icone" aria-hidden="true"></i>{{ g.titre }}</h2>
       <div class="prm-cartes">
         @for (c of g.cartes; track c.lien) {
-          <a class="prm-carte" [routerLink]="c.lien">
+          <a class="prm-carte" [routerLink]="chemin(c)" [queryParams]="requete(c)">
             <span class="prm-pa" [ngClass]="g.teinte" aria-hidden="true"><i [class]="c.icone"></i></span>
             <span class="prm-txt">
               <b>{{ c.titre }}</b>

@@ -63,6 +63,12 @@ export const GROUPES_PARAMETRES: GroupeParametres[] = [
         lien: '/parametres/societe', roles: ['super_admin', 'admin', 'admin_finances'], motsCles: 'logo adresse ordre mission note de frais formulaire' },
       { titre: 'Lieux et distances', description: 'Pays, villes, distances du référentiel', icone: 'ri-map-pin-line',
         lien: '/parametres/lieux', roles: FINANCES, compte: 'villes/', motsCles: 'ville pays distance km destination' },
+      { titre: 'Moyens de transport', description: 'Calcul du transport, rubriques ajoutées, véhicule', icone: 'ri-bus-line',
+        lien: '/parametres/transport-frais', roles: FINANCES, compte: 'moyens-transport/',
+        motsCles: 'transport véhicule location avion kilométrique péage' },
+      { titre: 'Rubriques de frais', description: 'Frais saisis, forfaits, par jour, note de frais', icone: 'ri-price-tag-3-line',
+        lien: '/parametres/transport-frais?onglet=rubriques', roles: FINANCES, compte: 'rubriques-frais/',
+        motsCles: 'frais hébergement visa péage repas forfait rubrique' },
     ],
   },
   {
@@ -130,6 +136,13 @@ export class AccueilParametresComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       ).subscribe(n => { if (Number.isFinite(n)) this.comptes[carte.lien] = n; });
     }
+  }
+
+  /** Lien d'une carte : chemin et paramètres (« ?onglet=… » ouvre directement un onglet) */
+  chemin(c: CarteParametre): string { return c.lien.split('?')[0]; }
+  requete(c: CarteParametre): Record<string, string> | null {
+    const q = c.lien.split('?')[1];
+    return q ? Object.fromEntries(q.split('&').map(x => x.split('=').map(decodeURIComponent) as [string, string])) : null;
   }
 
   get nbCartes(): number {

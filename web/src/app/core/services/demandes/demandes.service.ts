@@ -79,7 +79,7 @@ export interface Demande {
   cloture?: Cloture | null; montant_retenu?: string | null;
   actions?: { modifier: boolean; soumettre: boolean; supprimer: boolean; annuler: boolean; dupliquer: boolean;
               ajouter_document: boolean; commenter: boolean; payer?: boolean; demander_annulation?: boolean;
-              frais_complementaires?: boolean; annuler_admin?: boolean; corriger_montant?: boolean; reaffecter?: boolean };
+              frais_complementaires?: boolean; annuler_admin?: boolean; corriger_montant?: boolean; reaffecter?: boolean; vehicule?: boolean };
 }
 
 export interface Cloture {
@@ -200,6 +200,9 @@ export class DemandesService {
   supprimer(id: number) { return this.http.delete(`${this.api}/demandes/${id}/`); }
   soumettre(id: number, motif = '') { return this.http.post<Demande>(`${this.api}/demandes/${id}/soumettre/`, { motif }, detaille()); }
   annuler(id: number, motif: string) { return this.http.post<Demande>(`${this.api}/demandes/${id}/annuler/`, { motif }); }
+  vehicule(id: number, v: { vehicule_immatriculation: string; vehicule_description: string }) {
+    return this.http.patch<Demande>(`${this.api}/demandes/${id}/vehicule/`, v, detaille());
+  }
   dupliquer(id: number) { return this.http.post<Demande>(`${this.api}/demandes/${id}/dupliquer/`, {}); }
   historique(id: number) { return this.http.get<Action[]>(`${this.api}/demandes/${id}/historique/`); }
   versions(id: number) { return this.http.get<any[]>(`${this.api}/demandes/${id}/versions/`); }

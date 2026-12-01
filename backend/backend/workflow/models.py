@@ -189,6 +189,7 @@ class Action(models.Model):
         ('approbation_finale', 'Demande approuvée'), ('duplication', 'Duplication'),
         ('document', 'Pièce jointe'), ('paiement', 'Paiement'), ('paiement_annule', 'Paiement annulé'),
         ('reversement', 'Reversement'), ('cloture', 'Clôture'), ('rappel', 'Rappel'), ('escalade', 'Escalade'),
+        ('vehicule', 'Informations du véhicule'),
     ]
     demande = models.ForeignKey('demandes.Demande', on_delete=models.CASCADE, related_name='actions')
     instance = models.ForeignKey(InstanceWorkflow, on_delete=models.SET_NULL, null=True, blank=True,
