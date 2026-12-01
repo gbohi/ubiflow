@@ -273,6 +273,20 @@ class UserSerializer(serializers.ModelSerializer):
     def get_roles(self, obj):
         return sorted(g.name for g in obj.groups.all())
 
+    def validate_username(self, valeur):
+        """Matricule enregistré en majuscules ; unique sans tenir compte de la casse (com10 = COM10)."""
+        valeur = (valeur or '').strip()
+        instance = getattr(self, 'instance', None)
+        if instance is not None and instance.username.lower() == valeur.lower():
+            return instance.username          # inchangé : on ne renomme pas un compte existant
+        valeur = valeur.upper()
+        doublons = User.objects.filter(username__iexact=valeur)
+        if instance is not None:
+            doublons = doublons.exclude(pk=instance.pk)
+        if doublons.exists():
+            raise serializers.ValidationError("Ce matricule existe déjà.")
+        return valeur
+
     def validate_groups(self, groups):
         """Seul un super_admin peut attribuer le rôle super_admin."""
         from .permissions import ROLE_SUPER_ADMIN, is_super_admin

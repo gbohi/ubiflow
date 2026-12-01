@@ -118,3 +118,40 @@ class LimiteDemandesCodeTests(APITestCase):
         r = self.demander('m99')
         self.assertEqual(r.status_code, 429)
         self.assertTrue(r.data['detail'].startswith('Trop de tentatives. Veuillez réessayer dans'))
+
+
+class MatriculeInsensibleCasseTests(APITestCase):
+    """Lot : connexion par matricule sans tenir compte de la casse."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.statut, _ = Statut.objects.get_or_create(libelle_statut='Actif')
+        self.user = User.objects.create_user(username='COM10', password='Demo@2026x', nom='DIALLO', prenom='Ibrahim',
+                                             email='', statut=self.statut)
+
+    def connexion(self, matricule, mdp='Demo@2026x'):
+        return self.client.post("/api/api/token/", {"username": matricule, "password": mdp}, format="json")
+
+    def test_connexion_toutes_casses(self):
+        for saisie in ('COM10', 'com10', 'Com10', ' com10 '):
+            self.assertEqual(self.connexion(saisie).status_code, 200, saisie)
+        self.assertEqual(self.connexion('com10', 'mauvais').status_code, 401)
+        self.assertEqual(self.connexion('inconnu').status_code, 401)
+
+    def test_creation_majuscules_et_unicite(self):
+        from api.serializers import UserSerializer
+        s = UserSerializer(data={'username': 'com10', 'nom': 'X', 'prenom': 'Y', 'email': '', 'statut': self.statut.pk})
+        s.is_valid()
+        self.assertIn('username', s.errors)          # existe déjà sous « COM10 »
+        s = UserSerializer()
+        self.assertEqual(s.validate_username(' com11 '), 'COM11')
+        # Modifier un compte sans changer son matricule ne le renomme pas
+        self.assertEqual(UserSerializer(instance=self.user).validate_username('com10'), 'COM10')
+
+    def test_mot_de_passe_oublie_sans_casse(self):
+        from api.authentification import matricule_canonique
+        self.assertEqual(matricule_canonique('com10'), 'COM10')
+        self.assertEqual(matricule_canonique('inconnu'), 'INCONNU')
+        r = self.client.post('/api/api/users/forgot-password/', {'username': 'com10'}, format='json')
+        self.assertEqual(r.status_code, 200)        # même réponse que le compte existe ou non

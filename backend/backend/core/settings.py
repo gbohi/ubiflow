@@ -224,6 +224,9 @@ SIMPLE_JWT = {
 # VALIDATION DES MOTS DE PASSE
 # ============================================================
 
+# Connexion par matricule sans tenir compte de la casse (com10 = COM10)
+AUTHENTICATION_BACKENDS = ['api.authentification.MatriculeInsensibleCasse']
+
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
     {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},

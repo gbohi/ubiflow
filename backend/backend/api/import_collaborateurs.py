@@ -272,7 +272,7 @@ def _appliquer_ligne(donnees, refs, date_effet, auteur, groupe_employe, deja_vus
     user = User.objects.filter(username__iexact=matricule).first()
     creation = user is None
     if creation:
-        user = User(username=matricule, statut=statut or refs.actif, user_created=auteur, is_active=True)
+        user = User(username=matricule.upper(), statut=statut or refs.actif, user_created=auteur, is_active=True)
         user.set_unusable_password()
     identite = {'nom': donnees.get('nom'), 'prenom': donnees.get('prenom'), 'email': email,
                 'contact': donnees.get('contact')}

@@ -25,6 +25,8 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from .authentification import matricule_canonique
+
 from .models import *
 from .serializers import *
 from .serializers import validate_password_custom
@@ -603,6 +605,7 @@ class UserViewSet(BaseViewSet):
             return Response(
                 {'error': 'Le nom d\'utilisateur est requis.'},
                 status=status.HTTP_400_BAD_REQUEST)
+        username = matricule_canonique(username)   # com10 = COM10
 
         # Limite par matricule, comptée que le compte existe ou non (rien n'est révélé)
         refus = self._limiter_demandes(username)
@@ -646,7 +649,7 @@ class UserViewSet(BaseViewSet):
         POST /api/api/users/verify-code/
         Vérifie le code OTP (5 essais maximum) et renvoie un jeton de réinitialisation.
         """
-        username = str(request.data.get('username', '')).strip()
+        username = matricule_canonique(str(request.data.get('username', '')).strip())
         code     = str(request.data.get('code', '')).strip()
 
         if not username or not code:
@@ -695,7 +698,7 @@ class UserViewSet(BaseViewSet):
         POST /api/api/users/reset-password/
         Réinitialise le mot de passe avec le jeton obtenu par verify-code.
         """
-        username    = str(request.data.get('username', '')).strip()
+        username    = matricule_canonique(str(request.data.get('username', '')).strip())
         reset_token = str(request.data.get('reset_token', '')).strip()
         nouveau_mdp = str(request.data.get('password', ''))
 
