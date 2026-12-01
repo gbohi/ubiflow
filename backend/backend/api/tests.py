@@ -59,7 +59,7 @@ class SocleTests(APITestCase):
             'groups': [Group.objects.get(name='employe').id],
         })
         self.assertEqual(r.status_code, 201, r.data)
-        user = User.objects.get(username='nouveau')
+        user = User.objects.get(username='NOUVEAU')  # matricule enregistré en majuscules
         agence = Agence.objects.create(nom_agence='Abidjan')
         r = self.client.post('/api/api/user-agences/', {'user': user.id, 'agence': agence.id,
                                                         'date_debut': timezone.now(), 'statut': self.actif.id})
