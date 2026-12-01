@@ -175,8 +175,9 @@ def demandes_visibles(user):
     return Demande.objects.filter(miennes).distinct()
 
 
-def _exiger_demandeur(demande, user, statuts, action):
-    if demande.demandeur_id != user.pk:
+def _exiger_demandeur(demande, user, statuts, action, initiateur=True):
+    # Demande initiée pour autrui : l'initiateur peut aussi corriger et (re)soumettre
+    if demande.demandeur_id != user.pk and not (initiateur and demande.cree_par_id == user.pk):
         raise Interdit(f"Seul le demandeur peut {action}.")
     if demande.statut not in statuts:
         raise ErreurMetier(f"Impossible de {action} une demande « {demande.get_statut_display()} ».")
@@ -239,7 +240,9 @@ def controler_parent(type_demande, parent, user, demande=None):
 # ═══════════════════════════════════════════════════════════════
 
 def creer_brouillon(user, type_demande, objet='', montant_demande=None, devise='', donnees=None, infos=None,
-                    demande_parent=None):
+                    demande_parent=None, demandeur=None, groupe='', porte_frais_communs=False):
+    """Brouillon du demandeur (par défaut l'utilisateur ; sinon demande initiée pour autrui)."""
+    demandeur = demandeur or user
     if not type_demande.actif:
         raise ErreurMetier("Ce type de demande n'est pas disponible.")
     if moteur.version_publiee(type_demande) is None:
@@ -250,11 +253,14 @@ def creer_brouillon(user, type_demande, objet='', montant_demande=None, devise='
     parent = controler_parent(type_demande, demande_parent, user)
     with transaction.atomic():
         demande = Demande.objects.create(
-            type_demande=type_demande, demandeur=user, cree_par=user, objet=(objet or '').strip()[:255],
+            type_demande=type_demande, demandeur=demandeur, cree_par=user, objet=(objet or '').strip()[:255],
+            groupe=groupe, porte_frais_communs=porte_frais_communs,
             montant_demande=_montant(montant_demande) if saisi else None,
             devise=(devise or ParametreSysteme.charger().devise_reference).upper()[:3],
             donnees=valider_contenu(type_demande, donnees, complet=False), demande_parent=parent)
-        moteur.tracer(demande, 'creation', auteur=user, infos=infos)
+        moteur.tracer(demande, 'creation', auteur=user, infos=infos,
+                      motif='' if demandeur == user else f"Initiée par {moteur.nom(user)} pour {moteur.nom(demandeur)}"
+                                                         + (f" (groupe {groupe})" if groupe else '') + '.')
     return demande
 
 
@@ -449,8 +455,10 @@ def soumettre(demande, user, motif='', infos=None):
                       motif=' '.join(x for x in (motif, demande._note_calcul or '', note_reprise or '') if x),
                       donnees={'version_contenu': contenu.numero, 'cycle': cycle})
         if premiere:
-            notifier([user], 'demande_soumise', f"{demande.reference} soumise",
-                     f"Votre demande « {demande.objet} » est en cours de validation.", demande)
+            notifier([demande.demandeur], 'demande_soumise', f"{demande.reference} soumise",
+                     f"Votre demande « {demande.objet} » est en cours de validation."
+                     + (f" Elle a été initiée pour vous par {moteur.nom(user)}." if demande.demandeur_id != user.pk else ''),
+                     demande)
         moteur.demarrer(demande, version, plan, cycle, timezone.localdate(), reprise=reprises, infos=infos)
     demande.refresh_from_db()
     return demande
@@ -473,7 +481,8 @@ def annuler(demande, user, motif, infos=None):
     with transaction.atomic():
         demande = Demande.objects.select_for_update().get(pk=demande.pk)
         autorises = set(demande.type_demande.annulation_demandeur or [])
-        _exiger_demandeur(demande, user, {StatutDemande.EN_VALIDATION, StatutDemande.A_CORRIGER}, 'annuler')
+        _exiger_demandeur(demande, user, {StatutDemande.EN_VALIDATION, StatutDemande.A_CORRIGER}, 'annuler',
+                          initiateur=False)
         if demande.statut not in autorises:
             raise ErreurMetier(f"Ce type de demande ne peut pas être annulé au statut "
                                f"« {demande.get_statut_display()} ».")
@@ -529,7 +538,8 @@ def _a_une_tache_en_attente(demande, user):
 
 
 def peut_ajouter_document(demande, user):
-    if demande.demandeur_id == user.pk and demande.statut in (StatutDemande.BROUILLON, StatutDemande.A_CORRIGER):
+    if user.pk in (demande.demandeur_id, demande.cree_par_id) and demande.statut in (StatutDemande.BROUILLON,
+                                                                                     StatutDemande.A_CORRIGER):
         return True
     if demande.demandeur_id == user.pk and demande.statut == StatutDemande.EN_ATTENTE_CLOTURE:
         from missions.models import ClotureMission
@@ -607,6 +617,7 @@ def actions_possibles(demande, user):
     from tresorerie.services import STATUTS_ANNULABLES, annulation_en_cours, peut_corriger_montant, peut_payer
     s = demande.statut
     demandeur = demande.demandeur_id == user.pk
+    initiateur = demandeur or demande.cree_par_id == user.pk   # corrige et (re)soumet aussi
     approuvee = s in (StatutDemande.APPROUVEE, StatutDemande.EN_ATTENTE_CLOTURE)
     return {
         'annuler_admin': is_admin(user) and s in STATUTS_ANNULABLES,
@@ -617,9 +628,9 @@ def actions_possibles(demande, user):
                                and demande.type_demande.famille != 'annulation'
                                and annulation_en_cours(demande) is None,
         'frais_complementaires': demandeur and approuvee and demande.type_demande.famille == 'mission',
-        'modifier': demandeur and s in (StatutDemande.BROUILLON, StatutDemande.A_CORRIGER),
-        'soumettre': demandeur and s in (StatutDemande.BROUILLON, StatutDemande.A_CORRIGER),
-        'supprimer': demandeur and s == StatutDemande.BROUILLON and not demande.reference,
+        'modifier': initiateur and s in (StatutDemande.BROUILLON, StatutDemande.A_CORRIGER),
+        'soumettre': initiateur and s in (StatutDemande.BROUILLON, StatutDemande.A_CORRIGER),
+        'supprimer': initiateur and s == StatutDemande.BROUILLON and not demande.reference,
         'annuler': demandeur and s in (StatutDemande.EN_VALIDATION, StatutDemande.A_CORRIGER)
                    and s in (demande.type_demande.annulation_demandeur or []),
         'dupliquer': demandeur and s != StatutDemande.BROUILLON,

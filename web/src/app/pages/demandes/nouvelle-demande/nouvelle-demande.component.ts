@@ -9,6 +9,7 @@ import { ToastrService } from 'ngx-toastr';
 import { DemandesService, TypeDemande, iconeType, teinteType } from 'src/app/core/services/demandes/demandes.service';
 import { messageErreur } from 'src/app/core/services/organisation/organisation.service';
 import { ContenuDemande } from '../champs-demande/champs-demande.component';
+import { TokenStorageService } from 'src/app/core/services/token-storage.service';
 
 @Component({
   selector: 'app-nouvelle-demande',
@@ -19,6 +20,7 @@ export class NouvelleDemandeComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly toast = inject(ToastrService);
+  private readonly tokens = inject(TokenStorageService);
 
   readonly icone = iconeType;
   readonly teinte = teinteType;
@@ -34,7 +36,22 @@ export class NouvelleDemandeComponent implements OnInit {
   enCours = false;
   chargement = true;
 
+  // ── Demande initiée pour autrui (N+1 pour son équipe, DG et DAF pour tous) ──
+  collaborateurs: { id: number; nom: string; matricule: string }[] = [];
+  pourAutrui = false;
+  beneficiaires: number[] = [];
+  porteurFrais: number | null = null;
+  private moi: number | null = null;
+
   ngOnInit(): void {
+    this.service.beneficiaires().subscribe({ next: b => {
+      const u = this.tokens.getUser();
+      this.moi = u?.id ?? null;
+      // L'initiateur peut s'inclure dans un groupe
+      this.collaborateurs = b.collaborateurs.length && this.moi
+        ? [{ id: this.moi, nom: `${u.prenom ?? ''} ${u.nom ?? ''}`.trim() + ' (moi)', matricule: u.username ?? '' }, ...b.collaborateurs]
+        : [];
+    }, error: () => {} });
     this.service.types().subscribe({
       next: t => {
         this.types = t.filter(x => x.circuit_publie);
@@ -117,9 +134,48 @@ export class NouvelleDemandeComponent implements OnInit {
   get estMission(): boolean { return this.type?.famille === 'mission'; }
   get typeMission(): 'locale' | 'hors_pays' { return this.type?.parametres?.['type_mission'] ?? 'locale'; }
 
+  get groupe(): boolean { return this.pourAutrui && this.beneficiaires.length > 1; }
+  get porteursPossibles() { return this.collaborateurs.filter(c => this.beneficiaires.includes(c.id)); }
+  rechercheCollaborateur = (t: string, c: { nom: string; matricule: string }) =>
+    `${c.nom} ${c.matricule}`.toLowerCase().includes(t.toLowerCase());
+
+  changerBeneficiaires(): void {
+    if (!this.beneficiaires.includes(this.porteurFrais ?? -1)) this.porteurFrais = this.beneficiaires[0] ?? null;
+  }
+
+  /** Une demande par collaborateur choisi (liées par un groupe si plusieurs) */
+  private enregistrerPourAutrui(soumettre: boolean): void {
+    if (!this.type) return;
+    if (!this.beneficiaires.length) { this.toast.warning('Choisissez au moins un collaborateur.'); return; }
+    const n = this.beneficiaires.length;
+    if (soumettre && !confirm(`Soumettre ${n > 1 ? `les ${n} demandes` : 'la demande'} pour validation ? Votre étape du circuit sera validée automatiquement.`)) return;
+    this.enCours = true;
+    this.erreurs = null;
+    this.service.creerPourAutrui({
+      type_demande: this.type.id!, objet: this.contenu.objet, montant_demande: this.contenu.montant_demande,
+      donnees: this.contenu.donnees, ...(this.estMission ? { mission: this.mission } : {}),
+      beneficiaires: this.beneficiaires, porteur_frais: this.groupe && this.estMission ? this.porteurFrais : null, soumettre,
+    }).subscribe({
+      next: r => {
+        this.enCours = false;
+        const echecs = r.demandes.filter(d => d.erreur);
+        for (const d of echecs) {
+          const e = d.erreur; const texte = typeof e === 'string' ? e : (e?.circuit ?? e?.calcul ?? e?.detail ?? JSON.stringify(e));
+          this.toast.warning(`${d.demandeur_nom} : ${Array.isArray(texte) ? texte.join(' ') : texte} (enregistrée en brouillon)`, '', { timeOut: 10000 });
+        }
+        const ok = r.demandes.length - echecs.length;
+        this.toast.success(soumettre ? `${ok} demande(s) soumise(s) sur ${r.demandes.length}.` : `${r.demandes.length} brouillon(s) enregistré(s).`);
+        if (r.demandes.length === 1) this.router.navigate(['/demandes', r.demandes[0].id]);
+        else this.router.navigate(['/demandes'], { queryParams: { vue: 'initiees' } });
+      },
+      error: e => { this.enCours = false; this.erreurs = e?.champs ?? null; this.toast.error(messageErreur(e, 'Vérifiez les informations saisies.')); },
+    });
+  }
+
   /** Crée le brouillon ; avec soumettre=true, le soumet aussitôt. */
   enregistrer(soumettre = false): void {
     if (!this.type || this.enCours) return;
+    if (this.pourAutrui) { this.enregistrerPourAutrui(soumettre); return; }
     if (soumettre && !confirm('Soumettre la demande pour validation ? Elle ne sera plus modifiable, sauf retour pour correction.')) return;
     this.enCours = true;
     this.erreurs = null;

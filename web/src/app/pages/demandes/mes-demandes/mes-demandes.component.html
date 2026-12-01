@@ -2,10 +2,16 @@
   <app-page-entete [titre]="titre" icone="ri-file-list-3-line"
                    [compte]="total" unite="demande|demandes">
     <app-export-liste [titre]="titre" url="demandes/" [params]="paramsExport" [colonnes]="colonnesExport"></app-export-liste>
-    @if (gestion) {
+    @if (gestion || initiateur) {
       <div class="btn-group btn-group-sm me-2" role="group" aria-label="Périmètre">
         <button type="button" class="btn" [class.btn-primary]="vue === 'mes'" [class.btn-light]="vue !== 'mes'" (click)="changerVue('mes')">Mes demandes</button>
-        <button type="button" class="btn" [class.btn-primary]="vue === 'toutes'" [class.btn-light]="vue !== 'toutes'" (click)="changerVue('toutes')">Toutes</button>
+        @if (initiateur) {
+          <button type="button" class="btn" [class.btn-primary]="vue === 'initiees'" [class.btn-light]="vue !== 'initiees'" (click)="changerVue('initiees')"
+                  title="Demandes initiées pour mes collaborateurs">Pour mes collaborateurs</button>
+        }
+        @if (gestion) {
+          <button type="button" class="btn" [class.btn-primary]="vue === 'toutes'" [class.btn-light]="vue !== 'toutes'" (click)="changerVue('toutes')">Toutes</button>
+        }
       </div>
     }
     <a routerLink="/demandes/nouvelle" class="btn-ubi vert"><i class="ri-add-line"></i><span class="pe-lib">Nouvelle demande</span></a>
@@ -42,7 +48,7 @@
     <div class="lst-table-wrap lst-cartes-wrap">
       <table class="lst-table lst-cartes" [numeroDebut]="(page - 1) * 10 + 1">
         <thead><tr>
-          <th>Référence</th><th>Objet</th>@if (vue === 'toutes') { <th>Demandeur</th> }<th>Montant</th><th>Statut</th><th>Étape en cours</th><th>Date de la demande</th>
+          <th>Référence</th><th>Objet</th>@if (vue !== 'mes') { <th>Demandeur</th> }<th>Montant</th><th>Statut</th><th>Étape en cours</th><th>Date de la demande</th>
         </tr></thead>
         <tbody>
           @for (d of demandes; track d.id) {
@@ -52,7 +58,7 @@
                   <span><b>{{ d.reference || 'Brouillon' }}</b><small class="d-block">{{ d.type_libelle }}</small></span></div>
               </td>
               <td data-label="Objet">{{ d.objet || '—' }}</td>
-              @if (vue === 'toutes') { <td data-label="Demandeur">{{ d.demandeur_nom }}</td> }
+              @if (vue !== 'mes') { <td data-label="Demandeur">{{ d.demandeur_nom }}</td> }
               <td data-label="Montant" class="text-nowrap">{{ d.montant_demande ? (d.montant_demande | montant:d.devise) : '—' }}</td>
               <td data-label="Statut"><span class="lst-tag" [ngClass]="classes[d.statut]">{{ d.statut_libelle }}</span></td>
               <td data-label="Étape en cours" class="small">

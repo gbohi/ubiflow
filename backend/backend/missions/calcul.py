@@ -169,6 +169,9 @@ def normaliser(type_mission, donnees, complet=False):
     for cle in ('justification_distance', 'justification_transport', 'justification_forfait'):
         m[cle] = (donnees.get(cle) or '').strip()[:1000]
 
+    # Demande de groupe : frais communs (véhicule, péage…) portés par un autre collaborateur
+    m['frais_communs_portes_par'] = str(donnees.get('frais_communs_portes_par') or '')[:150]
+
     if type_mission == 'locale' and m.get('ville_depart') and m.get('ville_destination'):
         distance = Distance.entre(m['ville_depart'], m['ville_destination'])
         m['distance_referentiel_km'] = distance.km if distance else None
@@ -186,6 +189,7 @@ def normaliser(type_mission, donnees, complet=False):
                  'description': (f.get('description') or '').strip()[:255],
                  # Ajoutée automatiquement avec un moyen de transport ou une autre rubrique (supprimable)
                  'auto': bool(f.get('auto')), 'origine': str(f.get('origine') or '')[:30],
+                 'commun': bool(f.get('commun')),   # frais commun d'un groupe (porté par un seul collaborateur)
                  'montant': None, 'devise': ''}
         if r.mode_montant == 'saisi':
             if f.get('montant') in (None, ''):
@@ -336,7 +340,11 @@ def calculer(type_mission, donnees, fig):
         mi = fig.get('moyen') or ({'code': code, 'libelle': historique[0], 'mode_calcul': historique[1]} if code else None)
         mode = mi['mode_calcul'] if mi else None
         depart, destination = donnees.get('ville_depart_libelle', '?'), donnees.get('ville_destination_libelle', '?')
-        if mode == 'kilometrique':
+        porteur = donnees.get('frais_communs_portes_par')
+        if porteur and mode in ('kilometrique', 'saisi'):
+            # Un seul véhicule pour le groupe : le transport figure sur la demande du porteur
+            ajouter('transport', f"{mi['libelle']} : pris en charge sur la demande de {porteur}", Decimal('0'), ref)
+        elif mode == 'kilometrique':
             km_ref, km_saisi = donnees.get('distance_referentiel_km'), donnees.get('distance_km')
             if not fig.get('possede_vehicule'):
                 erreurs.append("Aucun véhicule personnel n'est déclaré pour vous : choisissez un autre moyen de transport.")
@@ -389,6 +397,8 @@ def calculer(type_mission, donnees, fig):
 
     # ── Autres frais (rubriques paramétrables : montant saisi, forfait fixe ou par jour) ──
     for f in donnees.get('frais', []):
+        if f.get('commun') and donnees.get('frais_communs_portes_par'):
+            continue   # porté par un autre collaborateur du groupe
         code = f['rubrique']
         info = (fig.get('rubriques') or {}).get(code) or {
             'libelle': f.get('libelle') or RUBRIQUES_HISTORIQUES.get(code, code), 'mode': f.get('mode') or 'saisi'}

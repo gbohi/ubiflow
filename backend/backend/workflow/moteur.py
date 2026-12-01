@@ -226,6 +226,9 @@ def _traiter_ouvertures(ei, infos):
         for t in ei.taches.filter(etat='en_attente').select_related('valideur'):
             if t.valideur_id == demande.demandeur_id and etape.auto_validation_demandeur == 'automatique':
                 auto = (t, "Le demandeur est le valideur de cette étape : approbation automatique.")
+            elif t.valideur_id == demande.cree_par_id and demande.cree_par_id != demande.demandeur_id:
+                # Demande initiée pour un collaborateur : l'étape de l'initiateur est réputée validée
+                auto = (t, f"Validée à l'initiation par {nom(t.valideur)}.")
             elif (etape.meme_valideur_deja_passe == 'approbation_automatique' and _deja_approuve(ei, t.valideur_id)):
                 auto = (t, "Déjà approuvée par ce valideur à une étape précédente : approbation automatique.")
             if auto:

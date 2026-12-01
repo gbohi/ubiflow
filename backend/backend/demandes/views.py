@@ -112,7 +112,7 @@ class TypePieceViewSet(_JournalMixin, viewsets.ModelViewSet):
 
 class DemandeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """
-    GET    /demandes/?vue=mes|toutes&statut=&type_demande=&famille=&du=AAAA-MM-JJ&au=AAAA-MM-JJ&search=
+    GET    /demandes/?vue=mes|toutes|visibles|initiees&statut=&type_demande=&famille=&du=AAAA-MM-JJ&au=AAAA-MM-JJ&search=
     POST   /demandes/                       brouillon
     PATCH  /demandes/{id}/                  brouillon / correction
     DELETE /demandes/{id}/                  brouillon jamais soumis
@@ -144,6 +144,8 @@ class DemandeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
                 qs = qs.filter(perimetre | Q(demandeur=user))
         elif vue == 'visibles':
             qs = services.demandes_visibles(user)
+        elif vue == 'initiees':   # demandes initiées pour mes collaborateurs
+            qs = Demande.objects.filter(cree_par=user).exclude(demandeur=user)
         else:
             qs = Demande.objects.filter(demandeur=user)
         p = self.request.query_params
@@ -185,6 +187,43 @@ class DemandeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
                                            d.get('montant_demande'), d.get('devise', ''), d.get('donnees'),
                                            infos_requete(request), demande_parent=d.get('demande_parent'))
         return self._detail(demande, status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=['get'])
+    def beneficiaires(self, request):
+        """GET /demandes/beneficiaires/ : collaborateurs pour lesquels l'utilisateur peut initier une demande."""
+        from .pour_autrui import beneficiaires_possibles, initie_pour_tous
+        users = beneficiaires_possibles(request.user)
+        return Response({'pour_tous': initie_pour_tous(request.user), 'collaborateurs': [
+            {'id': u.pk, 'matricule': u.username, 'nom': f"{u.prenom} {u.nom}".strip()} for u in users]})
+
+    @action(detail=False, methods=['post'], url_path='pour-autrui')
+    def pour_autrui(self, request):
+        """
+        POST /demandes/pour-autrui/ { type_demande, objet, montant_demande, devise, donnees, mission,
+        beneficiaires: [ids], porteur_frais?, soumettre? } → une demande par collaborateur.
+        """
+        from . import pour_autrui
+        s = DemandeEcritureSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        if 'type_demande' not in d:
+            raise ErreurMetier({'type_demande': 'Choisissez le type de demande.'})
+        beneficiaires = request.data.get('beneficiaires') or []
+        if not isinstance(beneficiaires, list):
+            raise ErreurMetier({'beneficiaires': 'Format invalide.'})
+        try:
+            beneficiaires = [int(b) for b in beneficiaires]
+        except (TypeError, ValueError):
+            raise ErreurMetier({'beneficiaires': 'Format invalide.'})
+        groupe, resultats = pour_autrui.creer(
+            request.user, d['type_demande'], beneficiaires, request.data.get('porteur_frais'), d.get('objet', ''),
+            d.get('montant_demande'), d.get('devise', ''), d.get('donnees'), bool(request.data.get('soumettre')),
+            infos_requete(request))
+        return Response({'groupe': groupe, 'demandes': [
+            {'id': r['demande'].pk, 'reference': r['demande'].reference, 'statut': r['demande'].statut,
+             'demandeur_nom': f"{r['demande'].demandeur.prenom} {r['demande'].demandeur.nom}".strip(),
+             'porte_frais_communs': r['demande'].porte_frais_communs, 'erreur': r['erreur']} for r in resultats]},
+            status=status.HTTP_201_CREATED)
 
     def partial_update(self, request, pk=None):
         demande = self.get_object()

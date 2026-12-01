@@ -19,6 +19,7 @@ EVENEMENTS = {
     'rappel': ('Rappel de validation en attente', True, True, False),
     'escalade': ('Escalade d\'une validation en retard', True, True, True),
     'demande_soumise': ('Accusé de soumission', False, False, True),
+    'demande_initiee': ('Demande initiée pour vous par un responsable', True, True, True),
     'validation_effectuee': ('Étape validée', False, False, True),
     'demande_approuvee': ('Demande approuvée', True, True, True),
     'demande_rejetee': ('Demande rejetée', True, True, True),

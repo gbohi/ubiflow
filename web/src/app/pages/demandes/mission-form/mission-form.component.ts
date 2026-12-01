@@ -33,6 +33,8 @@ export class MissionFormComponent implements OnInit, OnChanges {
   @Input() typeMission: 'locale' | 'hors_pays' = 'locale';
   @Input() demandeId: number | null = null;
   @Input() lectureSeule = false;
+  /** Demande de groupe : chaque frais peut être « commun » (porté par un seul collaborateur) */
+  @Input() groupe = false;
   /** Calcul figé (lecture seule) */
   @Input() calculFige: Calcul | null = null;
   /** Erreurs de l'API : { mission: { champ: message }, calcul: [...] } */
@@ -136,7 +138,8 @@ export class MissionFormComponent implements OnInit, OnChanges {
     for (const id of ids) {
       const r = this.rubriques.find(x => x.id === id);
       if (!r || frais.some(f => f.rubrique === r.code)) continue;
-      frais.push({ rubrique: r.code, montant: null, devise: 'XOF', description: '', auto: true, origine });
+      // Ajoutées avec un véhicule (péage…) : communes au groupe par défaut
+      frais.push({ rubrique: r.code, montant: null, devise: 'XOF', description: '', auto: true, origine, commun: origine.startsWith('m:') });
     }
   }
 

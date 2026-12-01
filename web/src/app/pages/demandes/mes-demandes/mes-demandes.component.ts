@@ -56,7 +56,9 @@ export class MesDemandesComponent implements OnInit {
   ];
   readonly gestion = aUnRole(inject(TokenStorageService).getUser(), ROLES_GESTION);
 
-  vue: 'mes' | 'toutes' = 'mes';
+  vue: 'mes' | 'toutes' | 'initiees' = 'mes';
+  /** Peut initier des demandes pour des collaborateurs (N+1, DG, DAF) */
+  initiateur = false;
   statut = '';
   recherche = '';
   page = 1;
@@ -71,7 +73,8 @@ export class MesDemandesComponent implements OnInit {
   ngOnInit(): void {
     const p = this.route.snapshot.queryParamMap;
     this.statut = p.get('statut') ?? '';
-    this.vue = p.get('vue') === 'toutes' && this.gestion ? 'toutes' : 'mes';
+    this.vue = p.get('vue') === 'toutes' && this.gestion ? 'toutes' : p.get('vue') === 'initiees' ? 'initiees' : 'mes';
+    this.service.beneficiaires().subscribe({ next: b => this.initiateur = b.collaborateurs.length > 0, error: () => {} });
     this.typeDemande = Number(p.get('type')) || null;
     this.famille = p.get('famille') ?? '';
     this.du = p.get('du') ?? '';
@@ -96,7 +99,7 @@ export class MesDemandesComponent implements OnInit {
   choisirStatut(cle: string): void {
     this.statut = cle;
     this.page = 1;
-    this.router.navigate([], { queryParams: { statut: cle || null, vue: this.vue === 'toutes' ? 'toutes' : null,
+    this.router.navigate([], { queryParams: { statut: cle || null, vue: this.vue !== 'mes' ? this.vue : null,
                                               type: this.typeDemande || null, famille: this.famille || null, du: this.du || null, au: this.au || null } });
     this.charger();
   }
@@ -104,10 +107,11 @@ export class MesDemandesComponent implements OnInit {
   /** Titre de la page : « Mes missions » quand la liste est limitée aux missions */
   get titre(): string {
     if (this.vue === 'toutes') return 'Toutes les demandes';
+    if (this.vue === 'initiees') return 'Demandes initiées pour mes collaborateurs';
     return this.famille === 'mission' ? 'Mes missions' : 'Mes demandes';
   }
 
-  changerVue(vue: 'mes' | 'toutes'): void {
+  changerVue(vue: 'mes' | 'toutes' | 'initiees'): void {
     this.vue = vue;
     this.choisirStatut(this.statut);
   }

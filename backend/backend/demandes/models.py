@@ -172,6 +172,10 @@ class Demande(models.Model):
     origine_copie = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True,
                                       related_name='copies')
 
+    # Demande initiée pour plusieurs collaborateurs : une demande par personne, même référence de groupe ;
+    # les frais communs (véhicule, péage…) sont portés par un seul collaborateur du groupe
+    groupe = models.CharField(max_length=20, blank=True, db_index=True)
+    porte_frais_communs = models.BooleanField(default=False)
     soumise_le = models.DateTimeField(null=True, blank=True)
     approuvee_le = models.DateTimeField(null=True, blank=True)
     cloturee_le = models.DateTimeField(null=True, blank=True)

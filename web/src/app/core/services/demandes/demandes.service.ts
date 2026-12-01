@@ -62,7 +62,10 @@ export interface Demande {
   created_at: string; updated_at: string;
   etape_en_cours: { libelle: string; ordre: number; valideurs: string[] } | null;
   // Détail
-  cree_par_nom?: string; donnees?: Record<string, any>; champs?: ChampType[]; pieces_exigees?: ExigencePiece[];
+  cree_par?: number; cree_par_nom?: string; groupe?: string; porte_frais_communs?: boolean;
+  groupe_demandes?: { id: number; reference: string | null; demandeur_nom: string; statut: string; statut_libelle: string;
+                      porte_frais_communs: boolean }[];
+  donnees?: Record<string, any>; champs?: ChampType[]; pieces_exigees?: ExigencePiece[];
   devise_reference?: string; montant_paye?: string; solde?: string | null; n_plus_1_nom?: string | null;
   departement_libelle?: string | null; agence_libelle?: string | null; categorie_libelle?: string | null;
   version_numero?: number | null; version_workflow_numero?: number | null; documents?: Document[];
@@ -200,6 +203,18 @@ export class DemandesService {
   supprimer(id: number) { return this.http.delete(`${this.api}/demandes/${id}/`); }
   soumettre(id: number, motif = '') { return this.http.post<Demande>(`${this.api}/demandes/${id}/soumettre/`, { motif }, detaille()); }
   annuler(id: number, motif: string) { return this.http.post<Demande>(`${this.api}/demandes/${id}/annuler/`, { motif }); }
+  /** Collaborateurs pour lesquels l'utilisateur peut initier une demande */
+  beneficiaires() {
+    return this.http.get<{ pour_tous: boolean; collaborateurs: { id: number; matricule: string; nom: string }[] }>(
+      `${this.api}/demandes/beneficiaires/`);
+  }
+  /** Une demande par collaborateur (groupe si plusieurs) ; soumises si demandé */
+  creerPourAutrui(d: { type_demande: number; objet: string; montant_demande: any; donnees: any; mission?: any;
+                       beneficiaires: number[]; porteur_frais?: number | null; soumettre: boolean }) {
+    return this.http.post<{ groupe: string; demandes: { id: number; reference: string | null; statut: string; demandeur_nom: string;
+                                                         porte_frais_communs: boolean; erreur: any }[] }>(
+      `${this.api}/demandes/pour-autrui/`, d, detaille());
+  }
   vehicule(id: number, v: { vehicule_immatriculation: string; vehicule_description: string }) {
     return this.http.patch<Demande>(`${this.api}/demandes/${id}/vehicule/`, v, detaille());
   }

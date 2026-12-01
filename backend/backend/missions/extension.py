@@ -54,6 +54,10 @@ class ExtensionMission(Extension):
     def avant_soumission(self, demande, d, premiere):
         tm = type_mission(demande.type_demande)
         mission = demande.donnees.get('mission') or {}
+        if demande.groupe:   # imposé par la demande (le contenu saisi ne peut pas le retirer)
+            from demandes.pour_autrui import portee_frais_communs
+            mission['frais_communs_portes_par'] = portee_frais_communs(demande)
+            demande.donnees = {**demande.donnees, 'mission': mission}
         figes = None if premiere else (demande.parametres_figes or {}).get('missions')
         fig, recalcul = baremes_pour(demande.demandeur, tm, mission, d, figes)
         resultat = calcul.calculer(tm, mission, fig)
@@ -112,6 +116,9 @@ def apercu(user, type_demande, mission, demande=None):
         detail = e.detail.get('mission', {}) if isinstance(e.detail, dict) else {}
         return {'lignes': [], 'total_ref': '0.00', 'erreurs': [str(v) for v in detail.values()],
                 'signalements': [], 'champs': {k: str(v) for k, v in detail.items()}}
+    if demande is not None and demande.groupe:
+        from demandes.pour_autrui import portee_frais_communs
+        donnees['frais_communs_portes_par'] = portee_frais_communs(demande)
     figes = (demande.parametres_figes or {}).get('missions') if demande is not None and demande.reference else None
     demandeur = demande.demandeur if demande is not None else user
     fig, recalcul = baremes_pour(demandeur, tm, donnees, timezone.localdate(), figes)

@@ -34,6 +34,37 @@
           @if (type.description) { <div class="form-text">{{ type.description }}</div> }
         </div>
       </div>
+      @if (collaborateurs.length && !avecParent) {
+        <div class="mb-3 p-3 rounded border">
+          <label class="form-label d-block">Pour qui ?</label>
+          <div class="btn-group btn-group-sm mb-2" role="group" aria-label="Pour qui">
+            <button type="button" class="btn" [class.btn-primary]="!pourAutrui" [class.btn-light]="pourAutrui" (click)="pourAutrui = false">Pour moi</button>
+            <button type="button" class="btn" [class.btn-primary]="pourAutrui" [class.btn-light]="!pourAutrui" (click)="pourAutrui = true">Pour un ou plusieurs collaborateurs</button>
+          </div>
+          @if (pourAutrui) {
+            <ng-select labelForId="dem-benef" [items]="collaborateurs" bindValue="id" bindLabel="nom" [multiple]="true" [closeOnSelect]="false"
+                       [(ngModel)]="beneficiaires" (change)="changerBeneficiaires()" [searchFn]="rechercheCollaborateur"
+                       placeholder="Choisir les collaborateurs" [class.is-invalid]="erreurs?.beneficiaires" aria-label="Collaborateurs">
+              <ng-template ng-option-tmp let-item="item">{{ item.nom }} <small class="text-muted">· {{ item.matricule }}</small></ng-template>
+            </ng-select>
+            @if (erreurs?.beneficiaires) { <div class="text-danger small mt-1">{{ erreurs.beneficiaires }}</div> }
+            @if (groupe && estMission) {
+              <div class="row g-2 mt-1 align-items-end">
+                <div class="col-md-6">
+                  <label class="form-label small mb-1" for="dem-porteur">Frais communs portés par <span class="text-danger">*</span></label>
+                  <select id="dem-porteur" class="form-select form-select-sm" [(ngModel)]="porteurFrais" [class.is-invalid]="erreurs?.porteur_frais">
+                    @for (c of porteursPossibles; track c.id) { <option [ngValue]="c.id">{{ c.nom }}</option> }
+                  </select>
+                </div>
+                <div class="col-md-6 form-text">Le véhicule (location, véhicule personnel) et les frais cochés « commun » figurent sur sa seule demande.</div>
+              </div>
+            }
+            <div class="form-text mt-2"><i class="ri-information-line"></i>
+              Une demande par collaborateur{{ groupe ? ', liées par une référence de groupe' : '' }}. Votre étape du circuit est validée automatiquement ;
+              vous et le collaborateur pouvez corriger, la clôture et le rapport restent au collaborateur.</div>
+          }
+        </div>
+      }
       @if (avecParent) {
         <div class="mb-3">
           <label class="form-label" for="dem-parent">Demande concernée <span class="text-danger">*</span></label>
@@ -50,7 +81,8 @@
                           [exempleObjet]="exempleObjet"></app-champs-demande>
       @if (estMission) {
         <hr class="my-3">
-        <app-mission-form [mission]="mission" [typeDemande]="type.id!" [typeMission]="typeMission" [erreurs]="erreurs"></app-mission-form>
+        <app-mission-form [mission]="mission" [typeDemande]="type.id!" [typeMission]="typeMission" [erreurs]="erreurs"
+                          [groupe]="groupe"></app-mission-form>
       }
       <!-- Pièces : celles de la soumission d'abord ; les autres sont annoncées avec leur moment -->
       @if (piecesSoumission.length) {

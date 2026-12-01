@@ -340,6 +340,19 @@
         <h6 class="mb-2">Informations</h6>
         <dl class="row small mb-0">
           <dt class="col-5 text-muted fw-normal">Demandeur</dt><dd class="col-7">{{ demande.demandeur_nom }}</dd>
+          @if (demande.cree_par && demande.cree_par !== demande.demandeur) {
+            <dt class="col-5 text-muted fw-normal">Initiée par</dt><dd class="col-7">{{ demande.cree_par_nom }}</dd>
+          }
+          @if (demande.groupe) {
+            <dt class="col-5 text-muted fw-normal">Groupe</dt>
+            <dd class="col-7"><code>{{ demande.groupe }}</code>
+              @if (demande.porte_frais_communs) { <span class="badge bg-info-subtle text-info ms-1">porte les frais communs</span> }
+              @for (g of demande.groupe_demandes ?? []; track g.id) {
+                <div><a [routerLink]="['/demandes', g.id]">{{ g.reference || 'Brouillon' }}</a> · {{ g.demandeur_nom }}
+                  <span class="text-muted">({{ g.statut_libelle }}{{ g.porte_frais_communs ? ', frais communs' : '' }})</span></div>
+              }
+            </dd>
+          }
           @if (demande.departement_libelle) { <dt class="col-5 text-muted fw-normal">Département</dt><dd class="col-7">{{ demande.departement_libelle }}</dd> }
           @if (demande.agence_libelle) { <dt class="col-5 text-muted fw-normal">Agence</dt><dd class="col-7">{{ demande.agence_libelle }}</dd> }
           @if (demande.n_plus_1_nom) { <dt class="col-5 text-muted fw-normal">N+1 retenu</dt><dd class="col-7">{{ demande.n_plus_1_nom }}</dd> }

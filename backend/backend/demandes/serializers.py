@@ -111,7 +111,7 @@ class DemandeListeSerializer(_EtapeEnCoursMixin, serializers.ModelSerializer):
         fields = ['id', 'reference', 'type_demande', 'type_code', 'type_libelle', 'type_icone', 'demandeur', 'demandeur_nom',
                   'objet', 'montant_demande', 'montant_approuve', 'montant_paye', 'devise', 'statut', 'statut_libelle', 'alertes',
                   'statut_financier', 'statut_financier_libelle', 'soumise_le', 'approuvee_le', 'created_at',
-                  'updated_at', 'etape_en_cours']
+                  'updated_at', 'etape_en_cours', 'cree_par', 'groupe']
 
     def get_demandeur_nom(self, obj):
         return _nom(obj.demandeur)
@@ -252,7 +252,18 @@ class DemandeDetailSerializer(DemandeListeSerializer):
             'mes_taches', 'origine_copie', 'origine_copie_reference', 'demande_parent', 'motif_annulation',
             'annulee_le', 'type_famille', 'type_parametres', 'mission', 'calcul', 'demande_parent_reference',
             'demande_parent_type', 'cloturee_le', 'reglements', 'reversements', 'rattachees', 'synthese',
-            'paiement_fractionne', 'cloture', 'montant_retenu']
+            'paiement_fractionne', 'cloture', 'montant_retenu', 'groupe', 'porte_frais_communs', 'groupe_demandes']
+
+    groupe_demandes = serializers.SerializerMethodField()
+
+    def get_groupe_demandes(self, obj):
+        """Autres demandes du même groupe (initiées ensemble pour plusieurs collaborateurs)."""
+        if not obj.groupe:
+            return []
+        return [{'id': d.pk, 'reference': d.reference, 'demandeur_nom': _nom(d.demandeur), 'statut': d.statut,
+                 'statut_libelle': d.get_statut_display(), 'porte_frais_communs': d.porte_frais_communs}
+                for d in Demande.objects.filter(groupe=obj.groupe).exclude(pk=obj.pk).select_related('demandeur')
+                .order_by('demandeur__nom', 'demandeur__prenom')]
 
     paiement_fractionne = serializers.ReadOnlyField(source='type_demande.paiement_fractionne_autorise')
 
