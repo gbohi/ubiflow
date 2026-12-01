@@ -16,10 +16,22 @@ class AValiderScreen extends StatefulWidget {
 }
 
 class _AValiderScreenState extends State<AValiderScreen> {
-  late Future<List<Map<String, dynamic>>> _taches = demandesService.aValider();
+  late Future<List<Map<String, dynamic>>> _taches = _tout();
+
+  /// Validations en attente puis rapports de mission à viser (présentés comme des tâches)
+  static Future<List<Map<String, dynamic>>> _tout() async {
+    final res = await Future.wait([demandesService.aValider(), demandesService.rapportsAViser().catchError((_) => <Map<String, dynamic>>[])]);
+    return [
+      ...res[0],
+      for (final r in res[1])
+        {'rapport': true, 'pour_compte_de': r['pour_compte_de'], 'etape': 'Visa du rapport de mission',
+         'demande': {'id': r['id'], 'type_code': r['type_code'], 'reference': r['reference'], 'objet': r['objet'],
+                     'demandeur': r['demandeur_nom'], 'type_libelle': r['type_libelle']}},
+    ];
+  }
 
   Future<void> _recharger() async {
-    final f = demandesService.aValider();
+    final f = _tout();
     setState(() => _taches = f);
     await f.catchError((_) => <Map<String, dynamic>>[]);
   }
@@ -69,6 +81,9 @@ class _AValiderScreenState extends State<AValiderScreen> {
                         if (t['en_retard'] == true)
                           const Padding(padding: EdgeInsets.only(top: 6),
                               child: PastilleStatut(label: 'En retard', ton: TonPastille.rouge, icone: Icons.schedule_rounded)),
+                        if (t['rapport'] == true)
+                          const Padding(padding: EdgeInsets.only(top: 6),
+                              child: PastilleStatut(label: 'Rapport à viser', ton: TonPastille.or, icone: Icons.draw_rounded)),
                         if (t['pour_compte_de'] != null)
                           Padding(padding: const EdgeInsets.only(top: 6),
                               child: PastilleStatut(label: 'Pour le compte de ${t['pour_compte_de']}', ton: TonPastille.or,

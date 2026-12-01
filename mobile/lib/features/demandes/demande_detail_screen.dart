@@ -160,6 +160,30 @@ class _DemandeDetailScreenState extends State<DemandeDetailScreen> {
                 onPressed: () => _ouvrirEcran(ClotureScreen(demande: d)),
               ),
             ),
+          if ((d['cloture'] as Map)['actions']?['viser'] == true)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                BoutonVert(
+                  label: 'Viser le rapport',
+                  icone: Icons.draw_rounded,
+                  onPressed: _enCours ? null : () async {
+                    if (!await _confirmer('Viser le rapport', 'Le rapport sera transmis au contrôle de la comptabilité.', 'Viser')) return;
+                    await _executer(() => demandesService.viserRapport(d['id'] as int), 'Rapport visé.');
+                  },
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.undo_rounded),
+                  label: const Text('Retourner le rapport'),
+                  onPressed: _enCours ? null : () async {
+                    final motif = await _demanderMotif('Retourner le rapport');
+                    if (motif == null) return;
+                    await _executer(() => demandesService.retournerRapport(d['id'] as int, motif), 'Rapport retourné au demandeur.');
+                  },
+                ),
+              ]),
+            ),
         ]),
         const SizedBox(height: 12),
       ],

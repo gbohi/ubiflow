@@ -119,6 +119,23 @@ class CloturesAControlerView(APIView):
 
 
 
+class RapportsAViserView(APIView):
+    """GET /missions/rapports-a-viser/ : rapports de mission en attente du visa de l'utilisateur (N+1 ou délégataire)."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from .cloture import rapports_a_viser
+        return Response([{
+            'id': c.demande.pk, 'reference': c.demande.reference, 'type_libelle': c.demande.type_demande.libelle,
+            'type_code': c.demande.type_demande.code, 'type_icone': c.demande.type_demande.icone,
+            'demandeur_nom': f"{c.demande.demandeur.nom} {c.demande.demandeur.prenom}".strip(),
+            'objet': c.demande.objet, 'soumise_le': c.soumise_le, 'depart_reel': c.depart_reel,
+            'retour_reel': c.retour_reel,
+            'pour_compte_de': (f"{c.demande.n_plus_1.prenom} {c.demande.n_plus_1.nom}".strip()
+                               if c.demande.n_plus_1_id != request.user.pk else None),
+        } for c in rapports_a_viser(request.user)])
+
+
 class _ReferentielMissionViewSet(_JournalMixin, viewsets.ModelViewSet):
     """
     Moyens de transport et rubriques de frais : lecture pour tous (formulaires),

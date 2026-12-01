@@ -86,11 +86,12 @@ export interface Demande {
 }
 
 export interface Cloture {
-  etat: 'brouillon' | 'soumise' | 'retournee' | 'validee'; etat_libelle: string; depart_reel: string | null; retour_reel: string | null;
+  etat: 'brouillon' | 'a_viser' | 'soumise' | 'retournee' | 'validee'; etat_libelle: string; depart_reel: string | null; retour_reel: string | null;
   depenses: Record<string, string>; observations: string; soumise_le: string | null; controlee_le: string | null;
   controlee_par: string | null; motif_retour: string; controle: string | null; calcul: Record<string, any>;
   pieces_cloture: { id: number; libelle: string; obligatoire: boolean; fournie: boolean }[];
-  actions: { modifier: boolean; controler: boolean };
+  visa_requis?: boolean; visa_par?: string | null; visa_pour_compte_de?: string | null; visa_le?: string | null; viseur?: string | null;
+  actions: { modifier: boolean; controler: boolean; viser?: boolean };
 }
 
 export interface EntreePlan {
@@ -244,12 +245,14 @@ export class DemandesService {
   enregistrerCloture(id: number, d: Partial<Cloture>) {
     return this.http.patch<Cloture>(`${this.api}/demandes/${id}/cloture/`, d, detaille());
   }
-  actionCloture(id: number, quoi: 'soumettre' | 'valider' | 'retourner', motif = '') {
+  actionCloture(id: number, quoi: 'soumettre' | 'valider' | 'retourner' | 'viser', motif = '') {
     return this.http.post<Demande>(`${this.api}/demandes/${id}/cloture/${quoi}/`, { motif }, detaille());
   }
   cloturesAControler() { return this.http.get<any[]>(`${this.api}/missions/clotures/`); }
+  /** Rapports de mission en attente de mon visa (N+1 ou délégataire) */
+  rapportsAViser() { return this.http.get<any[]>(`${this.api}/missions/rapports-a-viser/`); }
   compteurs() {
-    return this.http.get<{ mes_demandes: Record<string, number>; a_valider: number }>(`${this.api}/demandes/compteurs/`);
+    return this.http.get<{ mes_demandes: Record<string, number>; a_valider: number; rapports_a_viser?: number }>(`${this.api}/demandes/compteurs/`);
   }
 
   // ── Validations ───────────────────────────────────────────

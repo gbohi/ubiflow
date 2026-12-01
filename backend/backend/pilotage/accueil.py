@@ -132,6 +132,9 @@ def a_faire(user, limite=8):
                   .select_related('type_demande', 'demandeur')):
             ajouter(d, 'a_payer', 'Payer', d.approuvee_le,
                     info=f"approuvée le {timezone.localtime(d.approuvee_le):%d/%m}" if d.approuvee_le else '')
+    from missions.cloture import rapports_a_viser
+    for c in rapports_a_viser(user):
+        ajouter(c.demande, 'rapport_a_viser', 'Viser le rapport', c.soumise_le, info='rapport de mission à viser')
     for c in ClotureMission.objects.filter(etat='soumise').select_related('demande__type_demande', 'demande__demandeur'):
         if peut_controler(c.demande, user):
             ajouter(c.demande, 'cloture_a_controler', 'Contrôler', c.soumise_le, info='clôture à contrôler')
@@ -139,7 +142,7 @@ def a_faire(user, limite=8):
     for d in mes.filter(statut=StatutDemande.A_CORRIGER):
         ajouter(d, 'a_corriger', 'Corriger', d.updated_at, info='retournée pour correction')
     for d in mes.filter(statut=StatutDemande.EN_ATTENTE_CLOTURE):
-        if not ClotureMission.objects.filter(demande=d, etat__in=('soumise', 'validee')).exists():
+        if not ClotureMission.objects.filter(demande=d, etat__in=('a_viser', 'soumise', 'validee')).exists():
             retour = str(_mission(d).get('retour_le', ''))
             ajouter(d, 'a_cloturer', 'Déclarer mes dépenses', d.approuvee_le,
                     info=f"retour le {retour[8:10]}/{retour[5:7]} · rapport attendu" if retour else 'rapport attendu')
@@ -168,7 +171,7 @@ def collaborateur(user):
     soumises = mes.filter(reference__isnull=False)
     a_corriger = list(mes.filter(statut=StatutDemande.A_CORRIGER))
     a_cloturer = [d for d in mes.filter(statut=StatutDemande.EN_ATTENTE_CLOTURE)
-                  if not ClotureMission.objects.filter(demande=d, etat__in=('soumise', 'validee')).exists()]
+                  if not ClotureMission.objects.filter(demande=d, etat__in=('a_viser', 'soumise', 'validee')).exists()]
     aujourd_hui = timezone.localdate().isoformat()
     prochaines = sorted([d for d in mes.filter(type_demande__famille='mission',
                                                    statut__in=(StatutDemande.APPROUVEE, StatutDemande.EN_ATTENTE_CLOTURE))

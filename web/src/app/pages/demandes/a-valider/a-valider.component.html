@@ -8,6 +8,31 @@
     </div>
   </app-page-entete>
 
+  @if (onglet === 'en_attente' && rapports.length) {
+    <div class="lst-carte mb-3" data-test="rapports-a-viser">
+      <div class="lst-barre"><h6 class="mb-0"><i class="ri-quill-pen-line me-1"></i>Rapports de mission à viser
+        <span class="badge bg-primary-subtle text-primary ms-1">{{ rapports.length }}</span></h6>
+        <p class="small text-muted mb-0 ms-auto d-none d-md-block">Visez ou retournez le rapport depuis la fiche ; il part ensuite au contrôle comptable.</p></div>
+      <div class="lst-table-wrap lst-cartes-wrap">
+        <table class="lst-table lst-cartes">
+          <thead><tr><th>Référence</th><th>Demandeur</th><th>Objet</th><th>Mission réelle</th><th>Soumis</th><th class="lst-c-act"><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody>
+            @for (r of rapports; track r.id) {
+              <tr class="lst-cliquable" (click)="router.navigate(['/demandes', r.id])">
+                <td class="lst-c-principal"><b>{{ r.reference }}</b><div class="small text-muted">{{ r.type_libelle }}</div></td>
+                <td data-label="Demandeur">{{ r.demandeur_nom }}@if (r.pour_compte_de) { <div class="small text-muted">pour {{ r.pour_compte_de }}</div> }</td>
+                <td data-label="Objet">{{ r.objet }}</td>
+                <td data-label="Mission réelle">{{ r.depart_reel | date:'dd/MM' }} → {{ r.retour_reel | date:'dd/MM/yyyy' }}</td>
+                <td data-label="Soumis">{{ depuis(r.soumise_le) }}</td>
+                <td class="lst-c-act"><div class="lst-act"><a class="btn btn-sm btn-success" [routerLink]="['/demandes', r.id]" (click)="$event.stopPropagation()">Viser</a></div></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
   <div class="lst-carte">
     <div class="lst-barre">
       <div class="lst-recherche"><i class="ri-search-line"></i>

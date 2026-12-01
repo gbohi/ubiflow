@@ -138,6 +138,11 @@
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="t-montant" [(ngModel)]="fiche.avec_montant"><label class="form-check-label" for="t-montant">Avec montant</label></div>
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="t-frac" [(ngModel)]="fiche.paiement_fractionne_autorise"><label class="form-check-label" for="t-frac">Paiement en plusieurs fois</label></div>
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="t-sep" [(ngModel)]="fiche.separation_approbation_paiement"><label class="form-check-label" for="t-sep">Celui qui paie ne peut pas avoir approuvé</label></div>
+            @if (fiche.famille === 'mission') {
+              <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="t-visa"
+                     [checked]="!!fiche.parametres?.['visa_rapport_n1']" (change)="basculerVisa($any($event.target).checked)">
+                <label class="form-check-label" for="t-visa">Visa du rapport de mission par le N+1 (avant le contrôle comptable)</label></div>
+            }
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="t-actif" [(ngModel)]="fiche.actif"><label class="form-check-label" for="t-actif">Actif</label></div>
           </div>
           <div class="col-12"><label class="form-label">Le demandeur peut annuler sa demande quand elle est :</label>

@@ -138,7 +138,8 @@ en cours) ; tous les modèles héritent des champs d'audit (`created_at`,
 ### 3.1 Organisation
 
 **Collaborateur** (`User`, existant, enrichi)
-- `matricule` (= `username`, unique), `nom`, `prenom`, `email`, `contact`
+- `matricule` (= `username`, unique sans tenir compte de la casse, enregistré en
+  majuscules ; la connexion accepte « com10 » comme « COM10 »), `nom`, `prenom`, `email`, `contact`
 - `statut` → Statut (actif, suspendu, sorti…)
 - `photo`, `last_login`, `last_logout`, `is_active`
 - Affectations datées (existantes) : agence, département, poste, catégorie
@@ -715,6 +716,20 @@ N+1 figé d'une demande en cours, avec **motif obligatoire**. Action
 
 ---
 
+### 6.1 Demande initiée pour autrui (web, déc. 2026)
+- Le **N+1** initie une demande pour toute son équipe, en cascade (collaborateurs
+  dont il est le N+1, le N+2…) ; les titulaires **DG** et **DAF** pour tous.
+- Plusieurs collaborateurs à la fois : **une demande par personne**, liées par une
+  référence de **groupe** (G-AAMMJJ-XXXX). Les **frais communs** (véhicule de
+  location ou personnel, frais cochés « commun ») sont portés par un seul
+  collaborateur désigné ; les autres demandes affichent « pris en charge sur la
+  demande de … » (imposé par le serveur au calcul).
+- L'étape de l'initiateur dans le circuit est **validée automatiquement** et tracée
+  « Validée à l'initiation par … ».
+- L'initiateur et le collaborateur peuvent corriger et soumettre ; la clôture et le
+  rapport restent au collaborateur, notifié « demande initiée pour vous ».
+- Mes demandes › « Pour mes collaborateurs » liste les demandes initiées.
+
 ## 7. Règles de calcul des missions
 
 ### 7.1 Nombre de jours
@@ -736,6 +751,24 @@ barème. La catégorie est celle du demandeur **à la date de départ** (figée)
   identique pour toutes les catégories). Ville sans tarif : saisie manuelle
   justifiée, signalée aux valideurs.
 - **Véhicule de service** : pas d'indemnité de transport.
+
+> **Moyens de transport et rubriques paramétrables (déc. 2026)** — Paramètres ›
+> Transport et frais (administrateurs et administration financière) :
+> - chaque **moyen** a une règle de calcul (au kilomètre, tarif de la ville,
+>   montant saisi justifié, aucune indemnité), les missions concernées et, s'il
+>   le faut, la demande d'**informations du véhicule** (location : immatriculation
+>   et description, facultatives à la soumission, complétables ensuite par
+>   « Compléter le véhicule », reprises sur l'ordre de mission ou « à compléter ») ;
+> - le **tarif kilométrique** se règle par moyen et par catégorie (Barèmes ›
+>   Kilométrique ; vide = tous) ;
+> - chaque **rubrique de frais** est « montant saisi », « forfait » ou « par jour »
+>   (forfait × nombre de jours, Barèmes › Forfaits des rubriques) et se classe
+>   dans une colonne de la note de frais (hôtel, transport, divers) ;
+> - **rattachements sur un seul niveau** : choisir un moyen (ou une rubrique)
+>   ajoute ses rubriques rattachées, marquées « ajoutée automatiquement » et
+>   supprimables (ex. location → déplacement en ville et péage) ;
+> - les demandes existantes gardent leurs anciens codes ; un moyen ou une rubrique
+>   déjà utilisé ne se supprime pas (on le désactive).
 
 ### 7.4 Mission hors pays
 - Per diem : barème hors pays (montant et devise paramétrables).
@@ -832,6 +865,14 @@ Conditions de clôture (mode B), toutes requises :
 > au-delà de l'engagé, le demandeur fait une demande de frais complémentaires.
 > Les décisions du 24/11/2026 (annulations, contrôles, alertes) sont décrites dans
 > `docs/formation/regles-annulations-paiements-controles.docx`.
+
+> **Visa du rapport par le N+1 (déc. 2026)** — activable par type (case « Visa du
+> rapport de mission par le N+1 » dans Types de demande). À la soumission de la
+> clôture, le rapport passe « En attente du visa du N+1 » (N+1 figé à la
+> soumission de la demande) : il apparaît dans « À valider » (web et mobile) et
+> sur l'accueil ; le N+1 — ou son délégataire en cours — **vise** ou **retourne**
+> avec motif. Après le visa, le contrôle comptable s'applique comme avant. La
+> fiche indique « Rapport visé par … le … ».
 
 Rappels automatiques au demandeur après le retour de mission
 (`delai_cloture_jours`) ; demandes non clôturées visibles dans les

@@ -2,12 +2,21 @@
   <div class="lst-carte p-3 p-md-4 mb-3" data-test="cloture">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
       <h6 class="mb-0">Clôture de la mission</h6>
-      <span class="lst-tag" [ngClass]="{ 't-ve': cloture.etat === 'validee', 't-or': cloture.etat === 'retournee', 't-bl': cloture.etat === 'soumise' }">{{ cloture.etat_libelle }}</span>
+      <span class="lst-tag" [ngClass]="{ 't-ve': cloture.etat === 'validee', 't-or': cloture.etat === 'retournee', 't-bl': cloture.etat === 'soumise' || cloture.etat === 'a_viser' }">{{ cloture.etat_libelle }}</span>
       @if (sauvegarde) { <span class="small text-muted ms-auto"><span class="spinner-border spinner-border-sm me-1"></span>enregistrement…</span> }
     </div>
 
     @if (cloture.etat === 'retournee' && cloture.motif_retour) {
       <div class="alert alert-warning small"><i class="ri-arrow-go-back-line me-1"></i>Retournée par {{ cloture.controlee_par }} : {{ cloture.motif_retour }}</div>
+    }
+    @if (cloture.etat === 'a_viser') {
+      <div class="alert alert-info small mb-3"><i class="ri-time-line me-1"></i>Soumise le {{ cloture.soumise_le | date:'dd/MM/yyyy HH:mm' }}
+        — en attente du visa du rapport par {{ cloture.viseur }} (N+1).</div>
+    }
+    @if (cloture.visa_le && cloture.etat !== 'retournee') {
+      <div class="small text-success mb-2"><i class="ri-quill-pen-line me-1"></i>Rapport visé par {{ cloture.visa_par }}
+        @if (cloture.visa_pour_compte_de) { pour le compte de {{ cloture.visa_pour_compte_de }} }
+        le {{ cloture.visa_le | date:'dd/MM/yyyy à HH:mm' }}.</div>
     }
     @if (cloture.etat === 'soumise') {
       <div class="alert alert-info small mb-3"><i class="ri-time-line me-1"></i>Soumise le {{ cloture.soumise_le | date:'dd/MM/yyyy HH:mm' }}
@@ -74,6 +83,10 @@
     <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
       @if (modifiable) {
         <button type="button" class="btn btn-primary" [disabled]="enCours" (click)="soumettre()"><i class="ri-send-plane-line me-1"></i>Soumettre la clôture</button>
+      }
+      @if (cloture.actions.viser) {
+        <button type="button" class="btn btn-outline-warning" (click)="motifRetour = ''; retourModal.show()"><i class="ri-arrow-go-back-line me-1"></i>Retourner le rapport</button>
+        <button type="button" class="btn btn-success" [disabled]="enCours" (click)="viser()"><i class="ri-quill-pen-line me-1"></i>Viser le rapport</button>
       }
       @if (cloture.actions.controler) {
         <button type="button" class="btn btn-outline-warning" (click)="motifRetour = ''; retourModal.show()"><i class="ri-arrow-go-back-line me-1"></i>Retourner</button>

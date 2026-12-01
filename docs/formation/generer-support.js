@@ -31,7 +31,7 @@ const espace = () => new Paragraph({ spacing: { after: 60 }, children: [] });
 const contenu = [
   new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: 'UbiFlow', font: F, size: 26, bold: true, color: VERT })] }),
   new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun({ text: 'Règles de gestion et utilisation d\'UbiFlow' })] }),
-  p('Support de formation — web et application mobile — mis à jour le 25/11/2026', { run: { color: GRIS } }),
+  p('Support de formation — web et application mobile — mis à jour le 01/12/2026', { run: { color: GRIS } }),
   p('Ce document présente, pour les demandeurs, les valideurs, la direction, la comptabilité et les administrateurs, l\'utilisation d\'UbiFlow et les règles qu\'il applique : créer et suivre une demande, la valider, l\'annuler, la payer, récupérer un trop-perçu, clôturer une mission, suivre les délais et l\'activité.'),
   tableau(['Profil', 'Sections utiles'], [
     ['Demandeur (tout collaborateur)', '1, 2, 3, 7, 9, 12, 13'],
@@ -42,7 +42,7 @@ const contenu = [
   ], [4300, 5000]),
 
   h1('Se connecter'),
-  puce('Le matricule et le mot de passe sont les mêmes sur le web et sur l\'application mobile.'),
+  puce('Le matricule et le mot de passe sont les mêmes sur le web et sur l\'application mobile. Le matricule se saisit indifféremment en majuscules ou en minuscules (« com10 » ou « COM10 ») ; le mot de passe, lui, respecte la casse.'),
   puce([b('Se souvenir de moi : '), 'cochée, cette case mémorise le matricule sur cet appareil (navigateur ou téléphone). À la connexion suivante, même après une déconnexion, l\'écran affiche « Bon retour » avec le nom et le matricule : il ne reste qu\'à saisir le mot de passe. Le mot de passe n\'est jamais mémorisé.']),
   puce([b('Changer : '), 'sur un poste partagé, ce bouton efface le matricule mémorisé et réaffiche le formulaire complet. Décocher la case avant de se connecter l\'efface aussi.']),
   puce([b('Rôle affiché : '), 'sous le nom, en haut à droite, figure le rôle principal de la personne (Administrateur finances, Comptable, Direction…), ou son poste s\'il est renseigné.']),
@@ -66,7 +66,10 @@ const contenu = [
   h1('2. Créer et suivre une demande'),
   puce('Menu « Nouvelle demande » (ou une action rapide) : choisir le type (étape 1/2), puis remplir le formulaire (étape 2/2).'),
   puce('Le formulaire reprend les champs propres au type : client, lieu et participants pour une réception client, bénéficiaire et mode de paiement pour une demande de paiement, date et nature de la dépense pour un remboursement…'),
-  puce([b('Missions : '), 'ville de départ, destination, dates et heures, moyen de transport, autres frais (hébergement, visa, billet d\'avion). L\'estimation des frais (indemnités journalières, transport, frais) est recalculée pendant la saisie avec les barèmes en vigueur.']),
+  puce([b('Missions : '), 'ville de départ, destination, dates et heures, moyen de transport, autres frais (hébergement, péage, visa, billet d\'avion). L\'estimation des frais (indemnités journalières, transport, frais) est recalculée pendant la saisie avec les barèmes en vigueur.']),
+  puce([b('Rubriques ajoutées automatiquement : '), 'choisir un moyen de transport (ou une rubrique) ajoute les frais qui lui sont rattachés — par exemple « Déplacement en ville » et « Péage » pour une location de véhicule. Ces lignes portent la mention « Ajoutée automatiquement » et peuvent être supprimées. Seules les rubriques « montant saisi » demandent un montant ; les rubriques au forfait (une fois ou par jour) sont calculées avec le barème.']),
+  puce([b('Location de véhicule : '), 'l\'immatriculation et la description du véhicule sont facultatives à la soumission. Le demandeur les complète ensuite depuis la fiche (« Compléter le véhicule ») ; elles figurent sur l\'ordre de mission, sinon la mention « à compléter » apparaît.']),
+  puce([b('Pour un collaborateur (web) : '), 'le N+1 peut initier une demande pour toute son équipe, la DG et la DAF pour tous. Dans « Pour qui ? », choisir un ou plusieurs collaborateurs : une demande est créée pour chacun, liées par une référence de groupe. Pour une mission de groupe, désigner le collaborateur qui porte les frais communs (véhicule, frais cochés « Commun »). L\'étape de l\'initiateur dans le circuit est validée automatiquement (« Validée à l\'initiation par … »). L\'initiateur et le collaborateur peuvent corriger ; la clôture et le rapport restent au collaborateur. Mes demandes › « Pour mes collaborateurs » les regroupe.']),
   puce([b('Frais complémentaires et demande d\'annulation : '), 'choisir la demande concernée dans la liste proposée.']),
   puce('« Enregistrer le brouillon » garde la demande modifiable ; « Soumettre » l\'envoie dans le circuit de validation. Les pièces exigées à la soumission doivent être jointes avant.'),
   puce('Après soumission, la fiche montre le statut, le circuit (étape en cours et valideurs prévus), l\'historique et les commentaires. Une demande retournée pour correction redevient modifiable : le demandeur la corrige puis clique sur « Soumettre à nouveau ».'),
@@ -139,7 +142,8 @@ const contenu = [
   puce('Au retour, le demandeur ouvre la fiche et remplit « Clôture de la mission » : il saisit seulement les dates réelles et des observations, et joint les pièces. Les forfaits de l\'avance (transport, hébergement…) sont repris automatiquement ; seules les indemnités journalières s\'ajustent sur la durée réelle (jours réels × tarif), plafonnées aux jours approuvés.'),
   puce('Un récapitulatif en lecture seule affiche les montants retenus et, le cas échéant, la somme à rembourser à la société. Une mission écourtée réduit les indemnités et crée donc un reversement ; une mission plus longue ou une dépense au-delà de l\'avance passe par une demande de frais complémentaires.'),
   puce('Il joint le rapport de mission (obligatoire) — sur mobile, bouton « Joindre » à côté de la pièce, photo ou fichier — puis clique sur « Soumettre la clôture ». La soumission est refusée tant qu\'une pièce obligatoire manque.'),
-  puce('La comptabilité contrôle depuis « Clôtures à contrôler » : elle valide, ou retourne au demandeur avec un motif.'),
+  puce([b('Visa du N+1 (si activé pour le type) : '), 'le rapport passe d\'abord « En attente du visa du N+1 ». Le N+1 — ou son délégataire — le retrouve dans « À valider » (web et mobile) et sur l\'accueil, puis le vise ou le retourne avec un motif. La fiche affiche « Rapport visé par … le … ». L\'administrateur active ou désactive ce visa dans Paramètres › Types de demande.']),
+  puce('La comptabilité contrôle ensuite depuis « Clôtures à contrôler » : elle valide, ou retourne au demandeur avec un motif.'),
   puce('À la validation : si l\'avance reçue dépasse le montant retenu, un reversement est créé et perçu par la comptabilité avant la clôture définitive.'),
   puce('La mission est clôturée quand elle est payée et qu\'aucun reversement n\'est attendu. La note de frais est alors remplie avec les montants réels.'),
 

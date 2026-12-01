@@ -160,9 +160,17 @@ def _dans_perimetre(demande, user):
     return q is None or Demande.objects.filter(q, pk=demande.pk).exists()
 
 
+def _viseur_rapport(demande, user):
+    """N+1 (ou délégataire) qui doit viser le rapport de mission."""
+    if demande.statut != StatutDemande.EN_ATTENTE_CLOTURE:
+        return False
+    from missions.cloture import peut_viser
+    return peut_viser(demande, user)
+
+
 def peut_voir(demande, user):
     return (demande.demandeur_id == user.pk or demande.cree_par_id == user.pk or est_valideur(demande, user)
-            or (voit_toutes_les_demandes(user) and _dans_perimetre(demande, user)))
+            or (voit_toutes_les_demandes(user) and _dans_perimetre(demande, user)) or _viseur_rapport(demande, user))
 
 
 def demandes_visibles(user):

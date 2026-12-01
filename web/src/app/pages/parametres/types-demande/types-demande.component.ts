@@ -77,6 +77,11 @@ export class TypesDemandeComponent implements OnInit {
     this.fiche.annulation_demandeur = [...l];
   }
 
+  /** Missions : visa du rapport par le N+1 à la clôture (activable / désactivable) */
+  basculerVisa(actif: boolean): void {
+    this.fiche.parametres = { ...(this.fiche.parametres ?? {}), visa_rapport_n1: actif };
+  }
+
   enregistrer(): void {
     this.service.enregistrerType(this.fiche).subscribe({
       next: t => { this.ficheModal?.hide(); this.toast.success('Type de demande enregistré.'); this.charger(t.id); },

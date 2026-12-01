@@ -84,6 +84,15 @@ export class ClotureMissionComponent implements OnChanges {
     });
   }
 
+  viser(): void {
+    if (this.enCours || !confirm('Viser le rapport de mission ? Il sera transmis au contrôle de la comptabilité.')) return;
+    this.enCours = true;
+    this.service.actionCloture(this.demande.id, 'viser').subscribe({
+      next: () => { this.enCours = false; this.toast.success('Rapport visé.'); this.modifiee.emit(); },
+      error: e => this.echec(e),
+    });
+  }
+
   retourner(): void {
     if (this.enCours) return;
     this.enCours = true;

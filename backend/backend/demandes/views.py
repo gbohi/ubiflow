@@ -263,7 +263,7 @@ class DemandeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
             svc.enregistrer(demande, request.user, request.data)
         return Response(svc.serialiser(demande, svc.obtenir(demande), request.user))
 
-    @action(detail=True, methods=['post'], url_path=r'cloture/(?P<quoi>soumettre|valider|retourner)')
+    @action(detail=True, methods=['post'], url_path=r'cloture/(?P<quoi>soumettre|valider|retourner|viser)')
     def cloture_action(self, request, pk=None, quoi=None):
         from missions import cloture as svc
         demande = self.get_object()
@@ -272,6 +272,8 @@ class DemandeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
             svc.soumettre(demande, request.user, infos)
         elif quoi == 'valider':
             svc.valider(demande, request.user, infos)
+        elif quoi == 'viser':
+            svc.viser(demande, request.user, infos)
         else:
             svc.retourner(demande, request.user, request.data.get('motif', ''), infos)
         return self._detail(self.get_object())
@@ -422,4 +424,6 @@ class DemandeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         from django.db.models import Count
         mes = dict(Demande.objects.filter(demandeur=request.user).values_list('statut').annotate(n=Count('id')))
         a_valider = Tache.objects.filter(etat='en_attente').filter(moteur.filtre_taches_de(request.user)).count()
-        return Response({'mes_demandes': {s: mes.get(s, 0) for s in StatutDemande.values}, 'a_valider': a_valider})
+        from missions.cloture import rapports_a_viser
+        return Response({'mes_demandes': {s: mes.get(s, 0) for s in StatutDemande.values}, 'a_valider': a_valider,
+                         'rapports_a_viser': len(rapports_a_viser(request.user))})

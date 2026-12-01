@@ -106,6 +106,11 @@ List<(String, String)> resumeCloture(Map cloture, String devise) {
   if (c['total'] != null) lignes.add(('Dépenses retenues', montant(c['total'], devise)));
   if (c['avance'] != null) lignes.add(('Avance reçue', montant(c['avance'], devise)));
   if (f(c['a_rembourser']) > 0) lignes.add(('À rembourser à la société', montant(c['a_rembourser'], devise)));
+  if (cloture['etat'] == 'a_viser' && cloture['viseur'] != null) lignes.add(('Visa attendu de', '${cloture['viseur']} (N+1)'));
+  if (cloture['visa_le'] != null && cloture['etat'] != 'retournee') {
+    lignes.add(('Rapport visé par', '${cloture['visa_par']}'
+        '${cloture['visa_pour_compte_de'] != null ? ' pour ${cloture['visa_pour_compte_de']}' : ''} le ${dateCourte(cloture['visa_le'])}'));
+  }
   if ((cloture['motif_retour'] as String? ?? '').isNotEmpty) lignes.add(('Motif du retour', '${cloture['motif_retour']}'));
   return lignes;
 }

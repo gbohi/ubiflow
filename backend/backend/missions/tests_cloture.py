@@ -16,7 +16,7 @@ from tresorerie.models import Reversement
 from tresorerie.tests import TresorerieBase
 
 
-class ClotureTests(TresorerieBase):
+class ClotureOutils(TresorerieBase):
     def mission_payee(self, montant='190000'):
         pk = self.creer_mission()
         self.soumettre(pk)
@@ -39,6 +39,8 @@ class ClotureTests(TresorerieBase):
         self.assertEqual(r.status_code, 200, r.data)
         return r.data
 
+
+class ClotureTests(ClotureOutils):
     def test_cloture_avec_reversement(self):
         pk = self.mission_payee()
         d = Demande.objects.get(pk=pk)
@@ -125,3 +127,64 @@ class ClotureTests(TresorerieBase):
         self.assertEqual(Notification.objects.filter(destinataire=self.agent, evenement='rappel_cloture').count(), 1)
         call_command('taches_planifiees')  # une fois par semaine au plus
         self.assertEqual(Notification.objects.filter(destinataire=self.agent, evenement='rappel_cloture').count(), 1)
+
+
+class VisaRapportTests(ClotureOutils):
+    """Visa du rapport par le N+1 (paramétrable par type) avant le contrôle comptable."""
+
+    def setUp(self):
+        super().setUp()
+        self.mlo.parametres = {**(self.mlo.parametres or {}), 'visa_rapport_n1': True}
+        self.mlo.save()
+
+    def soumettre_cloture(self, pk):
+        self.en(self.agent)
+        r = self.client.post(f'/api/api/demandes/{pk}/cloture/soumettre/')
+        self.assertEqual(r.status_code, 200, r.data)
+
+    def test_visa_retour_et_delegation(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from workflow.models import Delegation
+        pk = self.mission_payee()
+        self.declarer(pk)
+        self.joindre_rapport(pk)
+        self.soumettre_cloture(pk)
+        c = Demande.objects.get(pk=pk).cloture
+        self.assertEqual(c.etat, 'a_viser')
+        # La comptabilité ne contrôle pas avant le visa
+        self.en(self.caisse)
+        self.assertEqual(self.client.post(f'/api/api/demandes/{pk}/cloture/valider/').status_code, 400)
+        # Le N+1 voit le rapport à viser et le retourne avec un motif
+        self.en(self.chef)
+        self.assertEqual([x['id'] for x in self.client.get('/api/api/missions/rapports-a-viser/').data], [pk])
+        self.assertEqual(self.client.post(f'/api/api/demandes/{pk}/cloture/retourner/', {'motif': ''},
+                                          format='json').status_code, 400)
+        r = self.client.post(f'/api/api/demandes/{pk}/cloture/retourner/', {'motif': 'Détaillez les résultats.'},
+                             format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(Demande.objects.get(pk=pk).cloture.etat, 'retournee')
+        # Nouvelle soumission ; le N+1 a délégué à « autre » : celui-ci vise pour son compte
+        self.soumettre_cloture(pk)
+        j = timezone.localdate()
+        Delegation.objects.create(delegant=self.chef, delegataire=self.autre, date_debut=j, date_fin=j + timedelta(days=5))
+        self.en(self.autre)
+        r = self.client.get(f'/api/api/demandes/{pk}/cloture/')
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.data['actions']['viser'])
+        self.assertEqual(self.client.post(f'/api/api/demandes/{pk}/cloture/viser/').status_code, 200)
+        c = Demande.objects.get(pk=pk).cloture
+        self.assertEqual((c.etat, c.visa_par, c.visa_pour_compte_de), ('soumise', self.autre, self.chef))
+        self.en(self.caisse)
+        self.assertEqual(self.client.post(f'/api/api/demandes/{pk}/cloture/valider/').status_code, 200)
+
+    def test_desactive_sans_visa(self):
+        self.mlo.parametres = {**self.mlo.parametres, 'visa_rapport_n1': False}
+        self.mlo.save()
+        pk = self.mission_payee()
+        self.declarer(pk)
+        self.joindre_rapport(pk)
+        self.soumettre_cloture(pk)
+        self.assertEqual(Demande.objects.get(pk=pk).cloture.etat, 'soumise')
+        self.en(self.agent)   # le demandeur ne vise pas lui-même
+        self.assertEqual(self.client.post(f'/api/api/demandes/{pk}/cloture/viser/').status_code, 400)

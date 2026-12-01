@@ -3,6 +3,8 @@ Clôture des missions (§9, mode B) :
 1. la mission approuvée passe « En attente de clôture » ;
 2. le demandeur déclare dates réelles, dépenses réelles (rubriques de la note de
    frais), observations, et joint le rapport et les pièces exigées « à la clôture » ;
+2bis. visa du rapport par le N+1 (paramètre du type `visa_rapport_n1`) : il vise ou
+   retourne avec motif ; ses délégations en cours s'appliquent ;
 3. contrôle facultatif (paramètre du type `controle_cloture` : rôle qui valide ou
    retourne avec motif) ;
 4. à la validation : dépenses retenues, reversement si le payé les dépasse ;
@@ -44,6 +46,40 @@ def role_controle(demande):
 def peut_controler(demande, user):
     role = role_controle(demande)
     return bool(role) and demande.demandeur_id != user.pk and (is_admin(user) or role in get_roles(user))
+
+
+# ── Visa du rapport par le N+1 ────────────────────────────────
+
+def visa_requis(demande):
+    return bool((demande.type_demande.parametres or {}).get('visa_rapport_n1')) and bool(demande.n_plus_1_id) \
+        and demande.n_plus_1_id != demande.demandeur_id
+
+
+def _delegations_visa(demande):
+    """Délégations en cours du N+1 qui couvrent ce type de demande (sans restriction de responsabilité)."""
+    return [d for d in moteur.delegations_actives().filter(delegant_id=demande.n_plus_1_id)
+            .prefetch_related('types_demande', 'responsabilites')
+            if d.delegataire_id != demande.demandeur_id and not d.responsabilites.exists()
+            and (not d.types_demande.exists() or d.types_demande.filter(pk=demande.type_demande_id).exists())]
+
+
+def viseurs(demande):
+    """Le N+1 figé à la soumission et ses délégataires en cours."""
+    if not visa_requis(demande):
+        return []
+    return [demande.n_plus_1] + [d.delegataire for d in _delegations_visa(demande)]
+
+
+def peut_viser(demande, user):
+    return any(u.pk == user.pk for u in viseurs(demande))
+
+
+def rapports_a_viser(user):
+    """Clôtures en attente du visa de user (N+1 ou délégataire)."""
+    delegants = set(moteur.delegations_actives().filter(delegataire=user).values_list('delegant_id', flat=True))
+    qs = (ClotureMission.objects.filter(etat='a_viser', demande__n_plus_1_id__in={user.pk} | delegants)
+          .select_related('demande__type_demande', 'demande__demandeur', 'demande__n_plus_1').order_by('soumise_le'))
+    return [c for c in qs if peut_viser(c.demande, user)]
 
 
 def obtenir(demande):
@@ -127,13 +163,18 @@ def serialiser(demande, cloture, user):
             'soumise_le': cloture.soumise_le, 'controlee_le': cloture.controlee_le,
             'controlee_par': moteur.nom(cloture.controlee_par) if cloture.controlee_par_id else None,
             'motif_retour': cloture.motif_retour, 'controle': role_controle(demande),
+            'visa_requis': visa_requis(demande), 'visa_le': cloture.visa_le,
+            'visa_par': moteur.nom(cloture.visa_par) if cloture.visa_par_id else None,
+            'visa_pour_compte_de': moteur.nom(cloture.visa_pour_compte_de) if cloture.visa_pour_compte_de_id else None,
+            'viseur': moteur.nom(demande.n_plus_1) if visa_requis(demande) else None,
             'calcul': cloture.calcul if cloture.etat == 'validee' else calculer(demande, cloture),
             'pieces_cloture': [{'id': e.type_piece_id, 'libelle': e.type_piece.libelle, 'obligatoire': e.obligatoire,
                                 'fournie': demande.documents.filter(retire=False, type_piece=e.type_piece_id).exists()}
                                for e in demande.type_demande.exigences.filter(moment='cloture').select_related('type_piece')],
             'actions': {'modifier': demande.demandeur_id == user.pk and demande.statut == StatutDemande.EN_ATTENTE_CLOTURE
                         and cloture.etat in ('brouillon', 'retournee'),
-                        'controler': cloture.etat == 'soumise' and peut_controler(demande, user)}}
+                        'controler': cloture.etat == 'soumise' and peut_controler(demande, user),
+                        'viser': cloture.etat == 'a_viser' and peut_viser(demande, user)}}
 
 
 def _exiger_saisie(demande, user, cloture):
@@ -183,17 +224,55 @@ def soumettre(demande, user, infos=None):
             erreurs['documents'] = f"Pièce(s) obligatoire(s) à joindre : {', '.join(manquantes)}."
         if erreurs:
             raise ErreurMetier(erreurs)
-        cloture.etat, cloture.soumise_le, cloture.motif_retour = 'soumise', timezone.now(), ''
-        cloture.save()
-        moteur.tracer(demande, 'cloture', auteur=user, infos=infos, motif='Éléments de clôture soumis.')
-        role = role_controle(demande)
-        if role:
-            from django.contrib.auth import get_user_model
-            controleurs = get_user_model().objects.filter(is_active=True, groups__name=role).exclude(pk=demande.demandeur_id)
-            notifier(list(controleurs.distinct()), 'cloture_a_controler', f"{demande.reference} : clôture à contrôler",
-                     f"{moteur.nom(demande.demandeur)} a soumis la clôture de sa mission.", demande)
+        cloture.soumise_le, cloture.motif_retour = timezone.now(), ''
+        cloture.visa_par = cloture.visa_pour_compte_de = cloture.visa_le = None
+        if visa_requis(demande):
+            cloture.etat = 'a_viser'
+            cloture.save()
+            moteur.tracer(demande, 'cloture', auteur=user, infos=infos,
+                          motif=f"Éléments de clôture soumis : visa du rapport attendu de {moteur.nom(demande.n_plus_1)}.")
+            notifier(viseurs(demande), 'validation_attendue', f"{demande.reference} : rapport de mission à viser",
+                     f"{moteur.nom(demande.demandeur)} a soumis le rapport de sa mission « {demande.objet} ».", demande)
         else:
-            _valider(demande, cloture, None, infos)
+            cloture.etat = 'soumise'
+            cloture.save()
+            moteur.tracer(demande, 'cloture', auteur=user, infos=infos, motif='Éléments de clôture soumis.')
+            _transmettre(demande, cloture, infos)
+    return cloture
+
+
+def _transmettre(demande, cloture, infos):
+    """Après la soumission (ou le visa) : contrôle par le rôle paramétré, sinon validation directe."""
+    cloture.etat = 'soumise'
+    cloture.save()
+    role = role_controle(demande)
+    if role:
+        from django.contrib.auth import get_user_model
+        controleurs = get_user_model().objects.filter(is_active=True, groups__name=role).exclude(pk=demande.demandeur_id)
+        notifier(list(controleurs.distinct()), 'cloture_a_controler', f"{demande.reference} : clôture à contrôler",
+                 f"{moteur.nom(demande.demandeur)} a soumis la clôture de sa mission.", demande)
+    else:
+        _valider(demande, cloture, None, infos)
+
+
+def viser(demande, user, infos=None):
+    """Visa du rapport par le N+1 (ou son délégataire), puis transmission au contrôle."""
+    with transaction.atomic():
+        demande = Demande.objects.select_for_update().get(pk=demande.pk)
+        cloture = obtenir(demande)
+        if cloture.etat != 'a_viser':
+            raise ErreurMetier("Aucun rapport en attente de visa.")
+        if not peut_viser(demande, user):
+            raise Interdit("Seul le N+1 du demandeur (ou son délégataire) vise le rapport de mission.")
+        pour = demande.n_plus_1 if user.pk != demande.n_plus_1_id else None
+        cloture.visa_par, cloture.visa_pour_compte_de, cloture.visa_le = user, pour, timezone.now()
+        cloture.save()
+        moteur.tracer(demande, 'cloture', auteur=user, infos=infos, pour_compte_de=pour,
+                      motif=f"Rapport de mission visé par {moteur.nom(user)}"
+                            + (f" pour le compte de {moteur.nom(pour)}" if pour else '') + '.')
+        notifier([demande.demandeur], 'cloture', f"{demande.reference} : rapport visé",
+                 f"{moteur.nom(user)} a visé le rapport de votre mission.", demande)
+        _transmettre(demande, cloture, infos)
     return cloture
 
 
@@ -244,9 +323,12 @@ def retourner(demande, user, motif, infos=None):
     with transaction.atomic():
         demande = Demande.objects.select_for_update().get(pk=demande.pk)
         cloture = obtenir(demande)
-        if cloture.etat != 'soumise':
+        if cloture.etat == 'a_viser':   # retour par le N+1 au lieu du visa
+            if not peut_viser(demande, user):
+                raise Interdit("Seul le N+1 du demandeur (ou son délégataire) peut retourner le rapport.")
+        elif cloture.etat != 'soumise':
             raise ErreurMetier("Aucune clôture à contrôler.")
-        if not peut_controler(demande, user):
+        elif not peut_controler(demande, user):
             raise Interdit("Vous ne pouvez pas contrôler cette clôture.")
         cloture.etat, cloture.motif_retour = 'retournee', motif
         cloture.controlee_par, cloture.controlee_le = user, timezone.now()

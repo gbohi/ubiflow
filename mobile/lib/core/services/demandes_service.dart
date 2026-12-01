@@ -100,6 +100,13 @@ class DemandesService {
   Future<Map<String, dynamic>> soumettreCloture(int id) async =>
       _objet((await apiClient.post('/demandes/$id/cloture/soumettre/', data: {'motif': ''})).data);
 
+  /// Visa du rapport de mission par le N+1 (ou son délégataire)
+  Future<List<Map<String, dynamic>>> rapportsAViser() async =>
+      _liste((await apiClient.get('/missions/rapports-a-viser/')).data);
+  Future<void> viserRapport(int id) => apiClient.post('/demandes/$id/cloture/viser/', data: {'motif': ''});
+  Future<void> retournerRapport(int id, String motif) =>
+      apiClient.post('/demandes/$id/cloture/retourner/', data: {'motif': motif});
+
   // ── Validations ───────────────────────────────────────────
 
   /// Validations en attente (les miennes et celles reçues par délégation).

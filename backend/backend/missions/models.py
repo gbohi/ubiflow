@@ -157,8 +157,8 @@ class ClotureMission(models.Model):
     par rubrique de la note de frais, observations ; contrôle facultatif par un rôle.
     Montants en devise de référence.
     """
-    ETATS = [('brouillon', 'En cours de saisie'), ('soumise', 'Soumise au contrôle'), ('retournee', 'Retournée'),
-             ('validee', 'Validée')]
+    ETATS = [('brouillon', 'En cours de saisie'), ('a_viser', 'En attente du visa du N+1'),
+             ('soumise', 'Soumise au contrôle'), ('retournee', 'Retournée'), ('validee', 'Validée')]
     RUBRIQUES = ['hotel', 'transport', 'telephone', 'divers', 'reception', 'detaxe', 'a_refacturer']
     demande = models.OneToOneField('demandes.Demande', on_delete=models.CASCADE, related_name='cloture')
     etat = models.CharField(max_length=10, choices=ETATS, default='brouillon')
@@ -172,6 +172,12 @@ class ClotureMission(models.Model):
                                       related_name='+')
     controlee_le = models.DateTimeField(null=True, blank=True)
     motif_retour = models.TextField(blank=True)
+    # Visa du rapport par le N+1 (paramètre du type « visa_rapport_n1 »), avant le contrôle comptable
+    visa_par = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                 related_name='+')
+    visa_pour_compte_de = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                            blank=True, related_name='+')
+    visa_le = models.DateTimeField(null=True, blank=True)
     dernier_rappel = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 

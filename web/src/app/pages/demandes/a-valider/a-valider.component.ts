@@ -28,7 +28,9 @@ export class AValiderComponent implements OnInit {
   get paramsExport(): Record<string, any> { return { etat: this.onglet, type_demande: this.typeDemande, du: this.du, au: this.au, search: this.recherche.trim() }; }
 
   private readonly service = inject(DemandesService);
-  private readonly router = inject(Router);
+  readonly router = inject(Router);
+  /** Rapports de mission en attente de mon visa (N+1 ou délégataire) */
+  rapports: any[] = [];
   private readonly toast = inject(ToastrService);
 
   onglet: 'en_attente' | 'faite' = 'en_attente';
@@ -51,6 +53,7 @@ export class AValiderComponent implements OnInit {
 
   ngOnInit(): void {
     this.service.types(true).subscribe(t => this.types = t);
+    this.service.rapportsAViser().subscribe({ next: r => this.rapports = r, error: () => {} });
     this.charger();
   }
 
