@@ -32,14 +32,15 @@ paiement et la clôture, sur le web et le mobile, avec une API unique.
 | D13 | E-mail | SMTP de l'entreprise, configuré plus tard (canal prévu, désactivable) |
 | D14 | Push mobile | Firebase Cloud Messaging |
 | D15 | Synchronisation RH | Import Excel ; le matricule est la clé de rapprochement |
-| D16 | Transport mission hors pays | **Forfait fixe** (trajet vers l'aéroport), 20 000 par défaut, paramétrable (barème daté) et ajustable sur la demande avec justification |
+| D16 | Transport et trajet vers l'aéroport | Le **moyen de transport** décide, en local comme hors pays. Le trajet vers l'aéroport est une **rubrique au forfait** (aller-retour, 20 000 par défaut, barème daté), rattachée au moyen « Avion » et ajustable avec justification (déc. 2026 ; auparavant forfait imposé aux missions hors pays) |
 | D17 | Devise de référence | **Paramétrable** (paramètre système) ; elle sert aux totaux, aux conversions et au reporting |
 
 ### Hypothèses (à confirmer si besoin)
 
-- H1 — Les tarifs transport par ville concernent uniquement les **missions
-  locales** ; une mission hors pays utilise le forfait aéroport (D16), le
-  billet d'avion étant saisi en frais aérien.
+- H1 — Les tarifs transport par ville s'appliquent aux moyens « tarif de la
+  ville » ; en avion, le billet (Transport aérien, saisi) et le trajet vers
+  l'aéroport (forfait, D16) sont des rubriques, l'avion ne versant pas
+  d'indemnité de transport.
 - H2 — Le référentiel des villes est géré dans l'application (pas de
   service externe de géolocalisation).
 
@@ -370,8 +371,9 @@ d'effet, date de modification, auteur et motif.
 |---|---|---|
 | **PerDiem** | type de mission × catégorie | montant, devise |
 | **TarifKilometrique** | type de mission (× catégorie, optionnel) | montant par km, devise |
-| **TarifTransportVille** | ville de destination (missions locales) | montant aller-retour, devise |
-| **ForfaitTransportHorsPays** | — | montant (20 000 par défaut), devise |
+| **TarifTransportVille** | ville de destination | montant aller-retour, devise |
+| **TarifRubrique** | rubrique de frais au forfait ou par jour | montant, devise |
+| ~~ForfaitTransportHorsPays~~ | — | historique seulement (remplacé par la rubrique « Trajet vers l'aéroport ») |
 | **TauxChange** | devise | taux vers la devise de référence |
 
 Règle de sélection : la ligne dont `date_effet ≤ date de référence` la
@@ -741,7 +743,7 @@ départ : refusé.
 `per diem = nombre_jours × tarif(type_mission, catégorie)` dans la devise du
 barème. La catégorie est celle du demandeur **à la date de départ** (figée).
 
-### 7.3 Transport (mission locale)
+### 7.3 Transport (missions locales et hors pays)
 - **Avec véhicule** (`possede_vehicule` et moyen = véhicule personnel) :
   `distance retenue × tarif km`. Distance retenue = distance du référentiel
   × 2 si aller-retour. Saisie d'une autre distance : justification
@@ -763,7 +765,11 @@ barème. La catégorie est celle du demandeur **à la date de départ** (figée)
 >   Kilométrique ; vide = tous) ;
 > - chaque **rubrique de frais** est « montant saisi », « forfait » ou « par jour »
 >   (forfait × nombre de jours, Barèmes › Forfaits des rubriques) et se classe
->   dans une colonne de la note de frais (hôtel, transport, divers) ;
+>   dans une colonne de la note de frais (hôtel, transport, divers) ; un forfait
+>   peut être déclaré **ajustable** : le demandeur propose un autre montant avec
+>   une justification obligatoire, l'écart est signalé aux valideurs ;
+> - aucun moyen n'est imposé : le demandeur choisit parmi les moyens actifs pour
+>   le type de mission ;
 > - **rattachements sur un seul niveau** : choisir un moyen (ou une rubrique)
 >   ajoute ses rubriques rattachées, marquées « ajoutée automatiquement » et
 >   supprimables (ex. location → déplacement en ville et péage) ;
@@ -772,11 +778,16 @@ barème. La catégorie est celle du demandeur **à la date de départ** (figée)
 
 ### 7.4 Mission hors pays
 - Per diem : barème hors pays (montant et devise paramétrables).
-- **Transport** : forfait fixe pour se rendre à l'aéroport (barème
-  `ForfaitTransportHorsPays`, 20 000 par défaut), quel que soit le moyen
-  de transport. Le demandeur peut l'ajuster sur sa demande avec une
-  justification obligatoire ; l'écart avec le barème est signalé aux
-  valideurs.
+- **Transport** : même règle qu'en local (§7.3), selon le moyen choisi. En
+  avion : pas d'indemnité de transport ; « Transport aérien » (billet, saisi) et
+  « Trajet vers l'aéroport » (forfait aller-retour ajustable, 20 000 par défaut)
+  sont ajoutés automatiquement, et valent aussi pour une mission locale en avion.
+- **Reprise (migration `missions.0010`)** : les montants de l'ancien barème
+  `ForfaitTransportHorsPays` sont copiés dans le barème de la rubrique ; les
+  demandes hors pays en cours reçoivent la ligne « Trajet vers l'aéroport »
+  (montant ajusté et justification repris) et gardent le montant figé qui leur
+  était appliqué ; cette reprise ne compte pas comme une modification sensible.
+  Les demandes figées avant le changement se recalculent à l'identique.
 - Visa, billet d'avion, hébergement, autres frais : chaque montant avec sa
   devise.
 
@@ -1043,7 +1054,7 @@ pagination, filtres, tri.
 | Validation | `taches/` (mes tâches, filtres), `taches/{id}/approuver/`, `/rejeter/`, `/retourner/`, `taches/{id}/reaffecter/` (admin) |
 | Délégations | `delegations/`, `delegations/{id}/revoquer/` |
 | Missions | `missions/calculer/` (calcul à blanc pendant la saisie), `villes/`, `pays/`, `distances/` |
-| Barèmes | `baremes/per-diem/`, `baremes/kilometrique/`, `baremes/transport-ville/`, `baremes/forfait-hors-pays/`, `baremes/taux-change/` (avec historique), `parametres-systeme/` |
+| Barèmes | `baremes/per-diem/`, `baremes/kilometrique/`, `baremes/transport-ville/`, `baremes/rubriques/`, `baremes/taux-change/` (avec historique), `parametres-systeme/` |
 | Trésorerie | `a-payer/`, `reglements/`, `reglements/{id}/annuler/`, `reversements/`, `reversements/{id}/percevoir/` |
 | Notifications | `notifications/`, `notifications/tout-lire/`, `appareils/`, `preferences-notification/` |
 | Reporting | `tableaux-de-bord/{profil}/`, `exports/{liste}.xlsx`, `exports/{liste}.pdf` |
@@ -1105,4 +1116,4 @@ mobile suit dès le lot 2 pour la consultation et la validation.
 | Serveur SMTP | À définir (D13) |
 | Système RH cible | À définir (D15) ; import Excel en attendant |
 | Calendrier des jours fériés | À saisir par l'administrateur |
-| Transport des missions hors pays | Forfait aéroport (D16) |
+| Transport des missions hors pays | Selon le moyen ; trajet vers l'aéroport en rubrique (D16) |

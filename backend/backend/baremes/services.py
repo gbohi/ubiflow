@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from api.models import ParametreSysteme
 
-from .models import ForfaitTransportHorsPays, PerDiem, TarifKilometrique, TarifRubrique, TarifTransportVille, TauxChange
+from .models import PerDiem, TarifKilometrique, TarifRubrique, TarifTransportVille, TauxChange
 
 
 def en_vigueur(modele, d, **cle):
@@ -66,10 +66,6 @@ def tarif_rubrique(rubrique, d):
 
 def tarif_ville(ville, d):
     return entree(en_vigueur(TarifTransportVille, d, ville=ville)) if ville is not None else None
-
-
-def forfait_hors_pays(d):
-    return entree(en_vigueur(ForfaitTransportHorsPays, d))
 
 
 def convertir(montant, entree_taux):

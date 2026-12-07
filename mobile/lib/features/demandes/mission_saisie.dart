@@ -51,7 +51,7 @@ class _MissionSaisieState extends State<MissionSaisie> {
     super.initState();
     m['trajet'] ??= 'aller_retour';
     m['frais'] ??= <Map<String, dynamic>>[];
-    m['moyen_transport'] ??= _horsPays ? 'avion' : 'transport_commun';
+    // Aucun moyen imposé : le demandeur choisit parmi les moyens paramétrés pour ce type de mission
     for (final cle in ['depart_le', 'retour_le']) {
       final d = DateTime.tryParse('${m[cle] ?? ''}');
       if (d != null) m[cle] = versIsoLocal(d.toLocal());
@@ -258,6 +258,7 @@ class _MissionSaisieState extends State<MissionSaisie> {
         erreur: _erreur('moyen_transport'),
         child: DropdownButtonFormField<String>(
           value: m['moyen_transport'] as String?,
+          hint: const Text('Choisissez…'),
           decoration: const InputDecoration(labelText: 'Moyen de transport *', border: OutlineInputBorder()),
           items: [
             for (final x in _moyens) DropdownMenuItem(value: x['code'] as String, child: Text('${x['libelle']}')),
@@ -308,8 +309,8 @@ class _MissionSaisieState extends State<MissionSaisie> {
           ),
         ),
       ],
-      // Au kilomètre (mission locale) : distance déclarée, justifiée si elle diffère du référentiel
-      if (!_horsPays && _modeTransport == 'kilometrique') ...[
+      // Au kilomètre : distance déclarée, justifiée si elle diffère du référentiel
+      if (_modeTransport == 'kilometrique') ...[
         _Champ(
           erreur: _erreur('distance_km'),
           child: TextFormField(
@@ -429,8 +430,35 @@ class _MissionSaisieState extends State<MissionSaisie> {
               if (mode != 'saisi')
                 Text(tarif == null ? 'Aucun forfait au barème'
                     : '${mode == 'par_jour' ? 'Par jour' : 'Forfait'} : ${montant(tarif['montant'], '${tarif['devise']}')}',
-                    style: const TextStyle(fontSize: 13, color: Colors.black54))
-              else
+                    style: const TextStyle(fontSize: 13, color: Colors.black54)),
+              // Forfait ajustable : montant proposé à la place du barème, justification obligatoire
+              if (mode != 'saisi' && _rubrique(f['rubrique'])?['ajustable'] == true) ...[
+                const SizedBox(height: 8),
+                TextFormField(
+                  initialValue: '${f['montant'] ?? ''}',
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Montant ajusté (vide = barème)', isDense: true,
+                      border: OutlineInputBorder()),
+                  onChanged: (v) {
+                    f['montant'] = num.tryParse(v);
+                    setState(() {});
+                    _changer();
+                  },
+                ),
+                if (f['montant'] != null && (tarif == null || num.tryParse('${tarif['montant']}') != f['montant'])) ...[
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    initialValue: '${f['justification'] ?? ''}',
+                    decoration: const InputDecoration(labelText: "Justification de l'ajustement *", isDense: true,
+                        border: OutlineInputBorder()),
+                    onChanged: (v) {
+                      f['justification'] = v;
+                      _changer();
+                    },
+                  ),
+                ],
+              ],
+              if (mode == 'saisi')
               Row(children: [
                 Expanded(
                   flex: 3,

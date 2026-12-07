@@ -63,7 +63,7 @@ export class TransportFraisComponent implements OnInit {
     return { libelle: '', mode_calcul: 'tarif_ville', missions: 'locale', infos_vehicule: false, rattachees: [], actif: true, ordre: 100 };
   }
   private rubriqueVide(): RubriqueFrais {
-    return { libelle: '', mode_montant: 'saisi', missions: 'toutes', classement_note: 'divers', rattachees: [], actif: true, ordre: 100 };
+    return { libelle: '', mode_montant: 'saisi', missions: 'toutes', classement_note: 'divers', ajustable: false, rattachees: [], actif: true, ordre: 100 };
   }
 
   // Mémoïsé pour ng-select (même référence tant que la fiche ne change pas)

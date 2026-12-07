@@ -134,7 +134,7 @@ def normaliser(type_mission, donnees, complet=False):
         else:
             m['nombre_jours'] = nombre_jours(depart, retour)
 
-    code_moyen = donnees.get('moyen_transport') or ('avion' if type_mission == 'hors_pays' else '')
+    code_moyen = donnees.get('moyen_transport') or ''
     moyen = MoyenTransport.objects.filter(code=code_moyen).first() if code_moyen else None
     if code_moyen and (moyen is None or not moyen.actif or not moyen.pour(type_mission)):
         erreurs['moyen_transport'] = 'Moyen de transport inconnu ou indisponible pour ce type de mission.'
@@ -172,7 +172,7 @@ def normaliser(type_mission, donnees, complet=False):
     # Demande de groupe : frais communs (véhicule, péage…) portés par un autre collaborateur
     m['frais_communs_portes_par'] = str(donnees.get('frais_communs_portes_par') or '')[:150]
 
-    if type_mission == 'locale' and m.get('ville_depart') and m.get('ville_destination'):
+    if m.get('ville_depart') and m.get('ville_destination'):
         distance = Distance.entre(m['ville_depart'], m['ville_destination'])
         m['distance_referentiel_km'] = distance.km if distance else None
 
@@ -202,6 +202,14 @@ def normaliser(type_mission, donnees, complet=False):
                     erreurs_frais.append(f"Ligne {i} : {e}")
                     continue
                 ligne['devise'] = (f.get('devise') or baremes.devise_reference()).upper()[:3]
+        elif r.ajustable and f.get('montant') not in (None, ''):
+            # Forfait ajustable : montant proposé à la place du barème, justification obligatoire
+            try:
+                ligne['montant'] = str(_decimal(f.get('montant'), r.libelle))
+            except ValueError as e:
+                erreurs_frais.append(f"Ligne {i} : {e}")
+                continue
+            ligne['justification'] = (f.get('justification') or '').strip()[:1000]
         frais.append(ligne)
     if erreurs_frais:
         erreurs['frais'] = ' '.join(erreurs_frais)
@@ -225,11 +233,10 @@ def figer_baremes(type_mission, categorie, donnees, possede_vehicule, d):
     moyen = MoyenTransport.objects.filter(code=donnees.get('moyen_transport')).first() \
         if donnees.get('moyen_transport') else None
     fig['moyen'] = {'code': moyen.code, 'libelle': moyen.libelle, 'mode_calcul': moyen.mode_calcul} if moyen else None
-    if type_mission == 'locale':
-        fig['tarif_km'] = baremes.tarif_km('locale', categorie, d, moyen)
-        fig['tarif_ville'] = baremes.tarif_ville(donnees.get('ville_destination'), d)
-    else:
-        fig['forfait'] = baremes.forfait_hors_pays(d)
+    # Même règle en local et hors pays : c'est le moyen de transport qui décide (le trajet
+    # vers l'aéroport est une rubrique de frais rattachée au moyen « Avion »)
+    fig['tarif_km'] = baremes.tarif_km(type_mission, categorie, d, moyen)
+    fig['tarif_ville'] = baremes.tarif_ville(donnees.get('ville_destination'), d)
     fig['rubriques'] = {}
     return completer_taux(fig, donnees, d)
 
@@ -245,7 +252,7 @@ def completer_rubriques(fig, donnees, d):
         if r is None:
             continue
         rubriques[code] = {'libelle': r.libelle, 'mode': r.mode_montant, 'classement': r.classement_note,
-                           'tarif': baremes.tarif_rubrique(r, d) if r.mode_montant != 'saisi' else None}
+                           'ajustable': r.ajustable, 'tarif': baremes.tarif_rubrique(r, d) if r.mode_montant != 'saisi' else None}
     return fig
 
 
@@ -318,7 +325,8 @@ def calculer(type_mission, donnees, fig):
                 f"barème du {_date_fr(pd['date_effet'])})", tarif * jours, pd['devise'], jours, 'jour(s)', tarif, pd)
 
     # ── Transport ──
-    if type_mission == 'hors_pays':
+    if type_mission == 'hors_pays' and 'forfait' in fig:
+        # Demandes figées avant le paramétrage : forfait aéroport imposé quel que soit le moyen
         forfait = fig.get('forfait')
         if forfait is None:
             erreurs.append("Le forfait de transport des missions hors pays n'est pas défini.")
@@ -413,13 +421,22 @@ def calculer(type_mission, donnees, fig):
         if not t:
             erreurs.append(f"Aucun barème n'est défini pour la rubrique « {info['libelle']} ».")
             continue
-        tarif = Decimal(t['montant'])
+        bareme = tarif = Decimal(t['montant'])
+        signalement, mention = '', f"barème du {_date_fr(t['date_effet'])}"
+        if info.get('ajustable') and f.get('montant') not in (None, '') and Decimal(f['montant']) != bareme:
+            # Forfait ajusté par le demandeur : justification obligatoire, écart signalé aux valideurs
+            if not f.get('justification'):
+                erreurs.append(f"{info['libelle']} : justifiez l'ajustement du forfait.")
+            tarif = Decimal(f['montant'])
+            mention = f"ajusté, barème {_fmt(bareme)} {t['devise']}"
+            signalement = (f"{info['libelle']} ajusté : {_fmt(tarif)} {t['devise']} au lieu de {_fmt(bareme)}"
+                           + (f" ({f['justification']})." if f.get('justification') else "."))
         if info['mode'] == 'forfait':
-            ajouter(code, f"{libelle} (forfait, barème du {_date_fr(t['date_effet'])})", tarif, t['devise'],
-                    tarif=tarif, source=t)
+            ajouter(code, f"{libelle} (forfait, {mention})", tarif, t['devise'],
+                    tarif=tarif, source=t, signalement=signalement)
         elif jours:
-            ajouter(code, f"{libelle} : {jours} jour(s) × {_fmt(tarif)} {t['devise']} (barème du {_date_fr(t['date_effet'])})",
-                    tarif * jours, t['devise'], jours, 'jour(s)', tarif, t)
+            ajouter(code, f"{libelle} : {jours} jour(s) × {_fmt(tarif)} {t['devise']} ({mention})",
+                    tarif * jours, t['devise'], jours, 'jour(s)', tarif, t, signalement)
 
     total = sum((Decimal(l['montant_ref']) for l in lignes if l['montant_ref'] is not None), Decimal('0'))
     return {'lignes': lignes, 'total_ref': str(total.quantize(Decimal('0.01'))), 'devise_reference': ref,

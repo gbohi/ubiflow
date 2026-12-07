@@ -83,6 +83,8 @@ class RubriqueFrais(models.Model):
     missions = models.CharField(max_length=10, choices=MISSIONS_CONCERNEES, default='toutes')
     # Ligne de la note de frais officielle où la rubrique est reportée
     classement_note = models.CharField(max_length=10, choices=CLASSEMENTS, default='divers')
+    # Forfait (fixe ou par jour) que le demandeur peut ajuster, avec justification signalée aux valideurs
+    ajustable = models.BooleanField(default=False)
     # Rubriques ajoutées automatiquement avec celle-ci (un seul niveau)
     rattachees = models.ManyToManyField('self', symmetrical=False, blank=True, related_name='principales')
     actif = models.BooleanField(default=True)

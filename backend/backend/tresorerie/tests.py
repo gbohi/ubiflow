@@ -3,6 +3,7 @@ Lot 4 : règlements, statut financier (§4.2), clôture automatique, séparation
 des tâches, demandes rattachées (FCM, ANN), annulation après paiement et
 reversements.
 """
+from datetime import timedelta
 from decimal import Decimal
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -368,8 +369,10 @@ class DecisionsTests(TresorerieBase):
         self.assertTrue(type(self.chef).objects.get(pk=self.chef.pk).is_active)
 
     def test_8_et_9_chevauchement_et_regularisation(self):
-        self.mission_soumise()
-        pk = self.mission_soumise(depart_le='2026-12-03T08:00:00', retour_le='2026-12-05T18:00:00')
+        # Dates à venir (relatives au jour du test) : seul le chevauchement doit être signalé
+        j = lambda n, heure: (timezone.localdate() + timedelta(days=n)).isoformat() + heure
+        self.mission_soumise(depart_le=j(30, 'T08:00:00'), retour_le=j(33, 'T18:00:00'))
+        pk = self.mission_soumise(depart_le=j(32, 'T08:00:00'), retour_le=j(34, 'T18:00:00'))
         codes = [a['code'] for a in Demande.objects.get(pk=pk).alertes]
         self.assertEqual(codes, ['chevauchement'])
         passe = self.mission_soumise(depart_le='2026-01-10T08:00:00', retour_le='2026-01-11T18:00:00')

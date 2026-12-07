@@ -126,6 +126,13 @@ class RubriqueFraisSerializer(_ParametrageCodeMixin, serializers.ModelSerializer
             raise serializers.ValidationError("Une rubrique ne peut pas être rattachée à elle-même.")
         return rattachees
 
+    def validate(self, attrs):
+        # Un montant saisi n'a pas de forfait à ajuster
+        mode = attrs.get('mode_montant', getattr(self.instance, 'mode_montant', 'saisi'))
+        if mode == 'saisi':
+            attrs['ajustable'] = False
+        return super().validate(attrs)
+
 
 class MoyenTransportSerializer(_ParametrageCodeMixin, serializers.ModelSerializer):
     mode_calcul_libelle = serializers.CharField(source='get_mode_calcul_display', read_only=True)

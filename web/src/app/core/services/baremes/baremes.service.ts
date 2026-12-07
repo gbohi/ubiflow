@@ -9,7 +9,7 @@ import { Observable } from 'rxjs';
 import { ERREURS_DETAILLEES } from 'src/app/core/helpers/error.interceptor';
 import { environment } from 'src/environments/environment';
 
-export type CodeBareme = 'per-diem' | 'kilometrique' | 'transport-ville' | 'forfait-hors-pays' | 'rubriques' | 'taux-change';
+export type CodeBareme = 'per-diem' | 'kilometrique' | 'transport-ville' | 'rubriques' | 'taux-change';
 
 export interface LigneBareme {
   id?: number; date_effet: string; motif: string; modifie_par_nom?: string | null; modifie_le?: string;
@@ -53,6 +53,8 @@ export interface MoyenTransport {
 export interface RubriqueFrais {
   id?: number; code?: string; libelle: string; mode_montant: 'saisi' | 'forfait' | 'par_jour'; mode_montant_libelle?: string;
   missions: 'toutes' | 'locale' | 'hors_pays'; missions_libelle?: string; classement_note: 'hotel' | 'transport' | 'divers';
+  /** Forfait que le demandeur peut ajuster, avec justification */
+  ajustable?: boolean;
   classement_note_libelle?: string; rattachees: number[]; rattachees_libelles?: string[]; actif: boolean; ordre: number;
   tarif?: { montant: string; devise: string; date_effet: string } | null;
 }

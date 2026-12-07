@@ -1,7 +1,7 @@
 // src/app/pages/parametres/baremes/baremes.component.ts
 //
 // Barèmes datés (§3.6) : per diem, tarifs kilométriques, transport par ville,
-// forfait hors pays, taux de change, devise de référence. Un changement crée
+// forfaits des rubriques, taux de change, devise de référence. Un changement crée
 // une nouvelle ligne avec sa date d'effet ; seules les lignes futures se suppriment.
 
 import { Component, OnInit, ViewChild, inject } from '@angular/core';
@@ -33,11 +33,9 @@ export class BaremesComponent implements OnInit {
     { code: 'kilometrique', libelle: 'Tarifs kilométriques', icone: 'ri-roadster-line',
       aide: 'Montant par km des moyens « au kilomètre » (véhicule personnel, moto…), par moyen et par catégorie ; vide = tous.' },
     { code: 'transport-ville', libelle: 'Transport par ville', icone: 'ri-bus-line',
-      aide: 'Missions locales sans véhicule personnel : montant aller-retour par ville de destination, identique pour toutes les catégories.' },
-    { code: 'forfait-hors-pays', libelle: 'Forfait hors pays', icone: 'ri-flight-takeoff-line',
-      aide: "Missions hors pays : forfait de transport pour se rendre à l'aéroport (ajustable sur la demande avec justification)." },
+      aide: 'Moyens « tarif de la ville » : montant aller-retour par ville de destination, identique pour toutes les catégories.' },
     { code: 'rubriques', libelle: 'Forfaits des rubriques', icone: 'ri-price-tag-3-line',
-      aide: 'Montant des rubriques de frais « forfait » (une fois par mission) ou « par jour » (× nombre de jours).' },
+      aide: "Montant des rubriques de frais « forfait » (une fois par mission : trajet vers l'aéroport…) ou « par jour » (× nombre de jours)." },
     { code: 'taux-change', libelle: 'Taux de change', icone: 'ri-exchange-line',
       aide: '1 unité de la devise = taux × devise de référence.' },
     { code: 'devise', libelle: 'Devise de référence', icone: 'ri-money-dollar-circle-line',
@@ -118,7 +116,7 @@ export class BaremesComponent implements OnInit {
       case 'rubriques': return l.rubrique_libelle ?? '';
       case 'transport-ville': return l.ville_libelle ?? '';
       case 'taux-change': return `1 ${l.devise}`;
-      default: return "Trajet vers l'aéroport";
+      default: return '';
     }
   }
 

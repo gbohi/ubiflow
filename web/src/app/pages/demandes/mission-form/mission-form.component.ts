@@ -76,7 +76,8 @@ export class MissionFormComponent implements OnInit, OnChanges {
     this.preparee = this.mission;
     this.mission['trajet'] ??= 'aller_retour';
     this.mission['frais'] ??= [];
-    this.mission['moyen_transport'] ??= this.typeMission === 'hors_pays' ? 'avion' : 'transport_commun';
+    // Aucun moyen imposé : le demandeur choisit parmi les moyens paramétrés pour ce type de mission
+    this.mission['moyen_transport'] ??= null;
     this.mission['depart_le'] = versSaisie(this.mission['depart_le']);
     this.mission['retour_le'] = versSaisie(this.mission['retour_le']);
     if (!this.lectureSeule) setTimeout(() => this.changer());
@@ -221,6 +222,12 @@ export class MissionFormComponent implements OnInit, OnChanges {
     return r.mode_montant === 'par_jour' ? `${t} × jours` : `Forfait ${t}`;
   }
   modeLigne(f: any): string { return this.rubrique(f.rubrique)?.mode_montant ?? f.mode ?? 'saisi'; }
+  /** Forfait que le demandeur peut ajuster (justification obligatoire si le montant diffère du barème) */
+  ajustable(f: any): boolean { return !!this.rubrique(f.rubrique)?.ajustable; }
+  ajuste(f: any): boolean {
+    const t = this.rubrique(f.rubrique)?.tarif;
+    return f.montant !== null && f.montant !== undefined && f.montant !== '' && (!t || Number(f.montant) !== Number(t.montant));
+  }
 
   erreur(cle: string): string | null {
     const e = this.erreurs?.mission?.[cle] ?? this.calcul?.champs?.[cle];

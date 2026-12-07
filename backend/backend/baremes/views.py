@@ -9,7 +9,7 @@ from audit.services import journaliser
 from workflow.erreurs import ErreurMetier, Interdit
 
 from . import serializers as s
-from .models import ForfaitTransportHorsPays, PerDiem, TarifKilometrique, TarifRubrique, TarifTransportVille, TauxChange
+from .models import PerDiem, TarifKilometrique, TarifRubrique, TarifTransportVille, TauxChange
 
 
 class _BaremeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
@@ -56,11 +56,6 @@ class TarifKilometriqueViewSet(_BaremeViewSet):
 class TarifTransportVilleViewSet(_BaremeViewSet):
     queryset = TarifTransportVille.objects.select_related('ville')
     serializer_class = s.TarifTransportVilleSerializer
-
-
-class ForfaitTransportHorsPaysViewSet(_BaremeViewSet):
-    queryset = ForfaitTransportHorsPays.objects.all()
-    serializer_class = s.ForfaitTransportHorsPaysSerializer
 
 
 class TarifRubriqueViewSet(_BaremeViewSet):

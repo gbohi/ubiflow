@@ -14,7 +14,7 @@ from workflow import conditions
 from workflow.tests import J0, Base, h
 
 from . import calcul
-from .models import Distance, LigneCalcul, Ville
+from .models import Distance, LigneCalcul, RubriqueFrais, Ville
 
 MISSION = {'motif': 'Audit agence de Bouaké', 'depart_le': '2026-12-01T08:00:00', 'retour_le': '2026-12-04T18:00:00',
            'moyen_transport': 'transport_commun', 'trajet': 'aller_retour',
@@ -103,24 +103,95 @@ class CalculTests(MissionBase):
         self.assertEqual(r['erreurs'], [])
         self.assertIn('Ville sans tarif', r['signalements'][0])
 
-    def test_hors_pays_forfait_et_devises(self):
+    def test_hors_pays_avion_et_devises(self):
+        """Hors pays en avion : pas d'indemnité de transport ; billet et trajet vers l'aéroport en rubriques."""
         PerDiem.objects.create(type_mission='hors_pays', categorie=self.cadre, montant=150, devise='EUR',
                                date_effet=J0, motif='x')
         frais = [{'rubrique': 'visa', 'montant': '99', 'devise': 'EUR'},
-                 {'rubrique': 'aerien', 'montant': '450000', 'devise': 'XOF'}]
-        r = self.calculer('hors_pays', ville_destination=self.paris.pk, frais=frais)
+                 {'rubrique': 'aerien', 'montant': '450000', 'devise': 'XOF'},
+                 {'rubrique': 'trajet_aeroport', 'auto': True, 'origine': 'm:avion'}]
+        r = self.calculer('hors_pays', ville_destination=self.paris.pk, moyen_transport='avion', frais=frais)
         self.assertEqual(r['erreurs'], [])
         par_rubrique = {l['rubrique']: l for l in r['lignes']}
         self.assertEqual(par_rubrique['per_diem']['montant'], '600.00')          # 4 × 150 EUR
         self.assertEqual(par_rubrique['per_diem']['montant_ref'], '393574.20')   # × 655,957
-        self.assertEqual(par_rubrique['transport']['montant_ref'], '20000.00')   # forfait aéroport
+        self.assertEqual(par_rubrique['transport']['montant_ref'], '0.00')       # avion : aucune indemnité
+        self.assertEqual(par_rubrique['trajet_aeroport']['montant_ref'], '20000.00')  # forfait repris
         self.assertEqual(par_rubrique['visa']['montant_ref'], '64939.74')
-        # forfait ajusté : justification obligatoire et écart signalé
-        r = self.calculer('hors_pays', ville_destination=self.paris.pk, forfait_transport='35000')
-        self.assertTrue(any('Justifiez' in e for e in r['erreurs']))
-        r = self.calculer('hors_pays', ville_destination=self.paris.pk, forfait_transport='35000',
-                          justification_forfait='Départ de Yamoussoukro')
+
+    def test_trajet_aeroport_mission_locale_et_ajustement(self):
+        """Mission locale en avion : billet et trajet vers l'aéroport ; forfait ajustable avec justification."""
+        trajet = [{'rubrique': 'trajet_aeroport'}, {'rubrique': 'aerien', 'montant': '120000', 'devise': 'XOF'}]
+        r = self.calculer(moyen_transport='avion', frais=trajet)
+        self.assertEqual(r['erreurs'], [])
+        par_rubrique = {l['rubrique']: l for l in r['lignes']}
+        self.assertEqual(par_rubrique['transport']['montant'], '0.00')
+        self.assertEqual(par_rubrique['trajet_aeroport']['montant'], '20000.00')
+        self.assertEqual(par_rubrique['aerien']['montant'], '120000.00')
+        ajuste = [{'rubrique': 'trajet_aeroport', 'montant': '35000'}]
+        r = self.calculer(moyen_transport='avion', frais=ajuste)
+        self.assertTrue(any("justifiez l'ajustement" in e for e in r['erreurs']))
+        r = self.calculer(moyen_transport='avion',
+                          frais=[{**ajuste[0], 'justification': 'Départ de Yamoussoukro'}])
+        self.assertEqual(r['erreurs'], [])
         self.assertIn('35 000 XOF au lieu de 20 000', r['signalements'][0])
+        self.assertEqual(r['lignes'][-1]['montant'], '35000.00')
+        # Rubrique non ajustable : le montant proposé est ignoré, le barème s'applique
+        RubriqueFrais.objects.filter(code='trajet_aeroport').update(ajustable=False)
+        r = self.calculer(moyen_transport='avion', frais=ajuste)
+        self.assertEqual((r['erreurs'], r['lignes'][-1]['montant']), ([], '20000.00'))
+
+    def test_hors_pays_suit_le_moyen(self):
+        """Hors pays : le moyen de transport décide (plus de forfait aéroport imposé)."""
+        PerDiem.objects.create(type_mission='hors_pays', categorie=self.cadre, montant=150, devise='EUR',
+                               date_effet=J0, motif='x')
+        r = self.calculer('hors_pays', ville_destination=self.paris.pk, moyen_transport='vehicule_service', frais=[])
+        self.assertEqual([(l['rubrique'], l['montant']) for l in r['lignes'] if l['rubrique'] != 'per_diem'],
+                         [('transport', '0.00')])
+
+    def test_demande_figee_avant_le_parametrage(self):
+        """Copie figée avec l'ancien forfait hors pays : le calcul d'origine est conservé."""
+        PerDiem.objects.create(type_mission='hors_pays', categorie=self.cadre, montant=150, devise='EUR',
+                               date_effet=J0, motif='x')
+        donnees = calcul.normaliser('hors_pays', self.mission(ville_destination=self.paris.pk, moyen_transport='avion',
+                                                              frais=[]), complet=True)
+        fig = calcul.figer_baremes('hors_pays', self.cadre, donnees, False, timezone.localdate())
+        fig['forfait'] = {'id': 1, 'modele': 'ForfaitTransportHorsPays', 'date_effet': '2026-01-01',
+                          'montant': '20000.00', 'devise': 'XOF', 'taux': None, 'libelle': ''}
+        r = calcul.calculer('hors_pays', donnees, fig)
+        self.assertIn("aéroport", [l for l in r['lignes'] if l['rubrique'] == 'transport'][0]['libelle'])
+
+    def test_migration_reprend_les_demandes_hors_pays_en_cours(self):
+        """La migration convertit le forfait aéroport d'une demande en cours sans changer son montant."""
+        import importlib
+        from django.apps import apps
+        pk = self.creer_mission(self.mhp, ville_destination=self.paris.pk, moyen_transport='avion', frais=[])
+        d = Demande.objects.get(pk=pk)
+        d.donnees['mission'].update(forfait_transport='35000.00', justification_forfait='Départ de Yamoussoukro')
+        d.parametres_figes = {'missions': {'forfait': {'montant': '18000.00', 'devise': 'XOF', 'date_effet': '2026-01-01'},
+                                           'moyen': {'code': 'avion', 'libelle': 'Avion', 'mode_calcul': 'tarif_ville'},
+                                           'determinants': {'moyen_transport': 'avion'}, 'taux': {}}}
+        d.save()
+        importlib.import_module('missions.migrations.0010_trajet_aeroport_rubrique').reprendre(apps, None)
+        d.refresh_from_db()
+        m, fig = d.donnees['mission'], d.parametres_figes['missions']
+        self.assertNotIn('forfait_transport', m)
+        ligne = [f for f in m['frais'] if f['rubrique'] == 'trajet_aeroport']
+        self.assertEqual((ligne[0]['montant'], ligne[0]['justification'], ligne[0]['origine']),
+                         ('35000.00', 'Départ de Yamoussoukro', 'reprise'))
+        self.assertNotIn('forfait', fig)
+        self.assertEqual(fig['rubriques']['trajet_aeroport']['tarif']['montant'], '18000.00')  # montant figé conservé
+        self.assertEqual(fig['moyen']['mode_calcul'], 'aucun')
+
+    def test_reprise_non_sensible(self):
+        """La ligne « reprise » de la migration n'est pas une modification ; un montant changé, si."""
+        from .extension import ExtensionMission
+        ancien = {'mission': {'frais': [], 'forfait_transport': '35000'}}
+        reprise = {'rubrique': 'trajet_aeroport', 'origine': 'reprise', 'montant': '35000', 'justification': 'x'}
+        ext = ExtensionMission()
+        self.assertFalse(ext.modification_sensible(ancien, {'mission': {'frais': [reprise]}}))
+        self.assertTrue(ext.modification_sensible(ancien, {'mission': {'frais': [{**reprise, 'montant': '40000'}]}}))
+        self.assertFalse(ext.modification_sensible({'mission': {'frais': [reprise]}}, {'mission': {'frais': [reprise]}}))
 
     def test_bareme_ou_taux_manquant(self):
         r = self.calculer('hors_pays', ville_destination=self.paris.pk,

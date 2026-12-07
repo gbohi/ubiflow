@@ -53,6 +53,7 @@
                     <div class="small" [class.text-danger]="!r.tarif" [class.text-muted]="r.tarif">
                       @if (r.tarif) { {{ r.tarif.montant | montant }} {{ r.tarif.devise }}{{ r.mode_montant === 'par_jour' ? ' / jour' : '' }} }
                       @else { Aucun forfait au barème }</div>
+                    @if (r.ajustable) { <div class="small text-info">Ajustable avec justification</div> }
                   }</td>
                 <td data-label="Missions">{{ r.missions_libelle }}</td>
                 <td data-label="Note de frais">{{ r.classement_note_libelle }}</td>
@@ -83,10 +84,10 @@
               @if (ficheMoyen.code) { <div class="form-text">Code : <code>{{ ficheMoyen.code }}</code></div> }</div>
             <div class="col-md-4"><label class="form-label" for="tf-mo">Ordre d'affichage</label>
               <input id="tf-mo" type="number" class="form-control" [(ngModel)]="ficheMoyen.ordre"></div>
-            <div class="col-md-7"><label class="form-label" for="tf-mc">Calcul du transport (missions locales)</label>
+            <div class="col-md-7"><label class="form-label" for="tf-mc">Calcul du transport</label>
               <select id="tf-mc" class="form-select" [(ngModel)]="ficheMoyen.mode_calcul">
                 @for (x of modesCalcul; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select>
-              <div class="form-text">Hors pays, le forfait de transport vers l'aéroport s'applique quel que soit le moyen.</div></div>
+              <div class="form-text">Missions locales et hors pays. Le billet, le trajet vers l'aéroport… sont des rubriques rattachées.</div></div>
             <div class="col-md-5"><label class="form-label" for="tf-mm">Missions concernées</label>
               <select id="tf-mm" class="form-select" [(ngModel)]="ficheMoyen.missions">
                 @for (x of missions; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select></div>
@@ -113,7 +114,9 @@
             <div class="col-md-6"><label class="form-label" for="tf-rm">Montant</label>
               <select id="tf-rm" class="form-select" [(ngModel)]="ficheRubrique.mode_montant">
                 @for (x of modesMontant; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select>
-              @if (ficheRubrique.mode_montant !== 'saisi') { <div class="form-text">Le montant se règle dans Barèmes › Forfaits des rubriques.</div> }</div>
+              @if (ficheRubrique.mode_montant !== 'saisi') { <div class="form-text">Le montant se règle dans Barèmes › Forfaits des rubriques.</div>
+                <div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="tf-raj" [(ngModel)]="ficheRubrique.ajustable">
+                  <label class="form-check-label" for="tf-raj">Montant ajustable par le demandeur, avec justification (écart signalé aux valideurs)</label></div> }</div>
             <div class="col-md-6"><label class="form-label" for="tf-rmi">Missions concernées</label>
               <select id="tf-rmi" class="form-select" [(ngModel)]="ficheRubrique.missions">
                 @for (x of missions; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select></div>

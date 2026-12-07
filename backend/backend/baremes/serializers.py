@@ -4,7 +4,7 @@ from rest_framework import serializers
 from api.models import ParametreSysteme
 from workflow import moteur
 
-from .models import ForfaitTransportHorsPays, PerDiem, TarifKilometrique, TarifRubrique, TarifTransportVille, TauxChange
+from .models import PerDiem, TarifKilometrique, TarifRubrique, TarifTransportVille, TauxChange
 
 
 class _LigneSerializer(serializers.ModelSerializer):
@@ -94,11 +94,6 @@ class TarifTransportVilleSerializer(_LigneSerializer):
 
     class Meta(_LigneSerializer.Meta):
         model = TarifTransportVille
-
-
-class ForfaitTransportHorsPaysSerializer(_LigneSerializer):
-    class Meta(_LigneSerializer.Meta):
-        model = ForfaitTransportHorsPays
 
 
 class TauxChangeSerializer(_LigneSerializer):

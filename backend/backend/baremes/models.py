@@ -1,7 +1,6 @@
 """
 Barèmes financiers datés (§3.6) : per diem, tarifs kilométriques, tarifs de
-transport par ville, forfait de transport des missions hors pays, taux de
-change. Une ligne n'est jamais modifiée : un changement = une nouvelle
+transport par ville, forfaits des rubriques de frais, taux de change. Une ligne n'est jamais modifiée : un changement = une nouvelle
 ligne avec sa date d'effet (historique complet). Les demandes soumises
 gardent une copie des barèmes appliqués (aucun effet rétroactif).
 """
@@ -66,7 +65,11 @@ class TarifTransportVille(LigneBareme):
 
 
 class ForfaitTransportHorsPays(LigneBareme):
-    """Trajet vers l'aéroport des missions hors pays."""
+    """
+    Ancien forfait « trajet vers l'aéroport » imposé aux missions hors pays. Remplacé par
+    la rubrique de frais « Trajet vers l'aéroport » (missions.0010) ; conservé pour
+    l'historique des barèmes et des demandes figées avant ce changement.
+    """
     montant = models.DecimalField(max_digits=14, decimal_places=2)
     devise = models.CharField(max_length=3)
 

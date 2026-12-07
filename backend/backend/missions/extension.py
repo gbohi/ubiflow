@@ -100,8 +100,24 @@ class ExtensionMission(Extension):
         ]
 
     def modification_sensible(self, ancien, nouveau):
-        a, n = (ancien or {}).get('mission') or {}, (nouveau or {}).get('mission') or {}
+        a, n = (_sans_reprise((x or {}).get('mission') or {}) for x in (ancien, nouveau))
         return any(a.get(k) != n.get(k) for k in calcul.SENSIBLES)
+
+
+def _sans_reprise(mission):
+    """
+    Ligne « reprise » (forfait aéroport hors pays converti en rubrique à la migration) :
+    remise sous sa forme d'origine pour la comparer à la version soumise avant la
+    conversion. La reprise seule n'est pas une modification ; un montant changé, si.
+    """
+    frais = mission.get('frais') or []
+    reprise = [f for f in frais if isinstance(f, dict) and f.get('origine') == 'reprise']
+    if not reprise:
+        return mission
+    m = dict(mission, frais=[f for f in frais if f not in reprise])
+    if reprise[0].get('montant') not in (None, ''):
+        m['forfait_transport'] = reprise[0]['montant']
+    return m
 
 
 def apercu(user, type_demande, mission, demande=None):
