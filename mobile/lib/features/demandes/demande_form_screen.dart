@@ -4,7 +4,9 @@
 // retour pour correction). Objet, montant, champs propres au type, demande
 // de rattachement (frais complémentaires, annulation) et mission avec calcul
 // en direct. « Enregistrer » garde un brouillon ; « Soumettre » l'envoie au
-// circuit de validation. Les pièces jointes s'ajoutent depuis la fiche.
+// circuit de validation. À la création, les pièces jointes choisies sont
+// envoyées juste après l'enregistrement du brouillon, avant la soumission ;
+// ensuite, elles se gèrent depuis la fiche.
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +16,7 @@ import '../../core/services/demandes_service.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../shared/theme/app_theme.dart';
 import 'demande_detail_screen.dart';
+import 'fichiers.dart';
 import 'mission_saisie.dart';
 
 /// Erreurs champ par champ renvoyées par l'API (400), ou null.
@@ -44,12 +47,20 @@ class _DemandeFormScreenState extends State<DemandeFormScreen> {
   List<Map<String, dynamic>> _collaborateurs = [];
   Map<String, dynamic> _erreurs = {};
   bool _enCours = false;
+  /// Pièces choisies à la création (type de pièce facultatif), envoyées après l'enregistrement
+  final List<({FichierChoisi fichier, int? type})> _pieces = [];
+  List<Map<String, dynamic>> _typesPieces = [];
 
   Map<String, dynamic> get t => widget.type;
   bool get _estMission => t['famille'] == 'mission';
   bool get _avecParent => (t['parametres'] as Map?)?['parent'] != null;
   bool get _avecMontant => t['avec_montant'] == true && !_estMission;
   String get _typeMission => (t['parametres'] as Map?)?['type_mission'] as String? ?? 'locale';
+  List<Map> get _exigencesSoumission =>
+      List<Map>.from(t['exigences'] as List? ?? []).where((e) => e['moment'] == 'soumission').toList();
+  List<Map> get _piecesManquantes => _exigencesSoumission
+      .where((e) => e['obligatoire'] == true && !_pieces.any((p) => p.type == e['type_piece']))
+      .toList();
   List<Map> get _champs => List<Map>.from(t['champs'] as List? ?? []).where((c) => c['actif'] != false).toList();
 
   @override
@@ -71,6 +82,11 @@ class _DemandeFormScreenState extends State<DemandeFormScreen> {
           if (p.length == 1) _parent = p.first['id'] as int;
           _objetDepuisParent();
         });
+      }).catchError((_) {});
+    }
+    if (d == null) {
+      demandesService.typesPieces().then((types) {
+        if (mounted) setState(() => _typesPieces = types.where((x) => x['actif'] != false).toList());
       }).catchError((_) {});
     }
     if (_champs.any((c) => c['nature'] == 'collaborateur')) {
@@ -124,8 +140,60 @@ class _DemandeFormScreenState extends State<DemandeFormScreen> {
         if (_estMission) 'mission': _mission,
       };
 
+  Future<void> _choisirPiece(int? type) async {
+    final f = await choisirPiece(context);
+    if (f != null && mounted) setState(() => _pieces.add((fichier: f, type: type)));
+  }
+
+  /// Autre pièce : fichier puis type (facultatif)
+  Future<void> _autrePiece() async {
+    final f = await choisirPiece(context);
+    if (f == null || !mounted) return;
+    final type = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.7),
+          child: ListView(shrinkWrap: true, children: [
+            const ListTile(title: Text('Type de pièce', style: TextStyle(fontWeight: FontWeight.w700))),
+            ListTile(leading: const Icon(Icons.remove_circle_outline), title: const Text('Sans type'),
+                onTap: () => Navigator.pop(c, -1)),
+            for (final x in _typesPieces)
+              ListTile(leading: const Icon(Icons.description_outlined), title: Text('${x['libelle']}'),
+                  onTap: () => Navigator.pop(c, x['id'] as int)),
+          ]),
+        ),
+      ),
+    );
+    if (type == null || !mounted) return;
+    setState(() => _pieces.add((fichier: f, type: type == -1 ? null : type)));
+  }
+
+  String _libelleType(int? id) =>
+      '${_typesPieces.where((x) => x['id'] == id).firstOrNull?['libelle'] ?? 'Sans type'}';
+
+  /// Envoie les pièces choisies ; renvoie le message d'erreur de la première qui échoue
+  Future<String?> _joindre(int id) async {
+    for (final p in _pieces) {
+      try {
+        await demandesService.ajouterDocument(id, p.fichier.chemin, p.fichier.nom, typePiece: p.type);
+      } catch (e) {
+        return '${p.fichier.nom} : ${messageErreurApi(e) ?? 'envoi impossible'}';
+      }
+    }
+    return null;
+  }
+
   Future<void> _enregistrer({required bool soumettre}) async {
     if (_enCours) return;
+    if (soumettre && widget.demande == null && _piecesManquantes.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Pièce obligatoire à joindre avant de soumettre : '
+              '${_piecesManquantes.map((e) => e['type_piece_libelle']).join(', ')}.'),
+          backgroundColor: AppColors.warning));
+      return;
+    }
     if (soumettre) {
       final ok = await showDialog<bool>(
         context: context,
@@ -165,6 +233,16 @@ class _DemandeFormScreenState extends State<DemandeFormScreen> {
       return;
     }
     final id = d['id'] as int;
+    if (widget.demande == null && _pieces.isNotEmpty) {
+      final echec = await _joindre(id);
+      if (echec != null) {
+        // Le brouillon existe : on ouvre sa fiche pour rejoindre la pièce refusée
+        messenger.showSnackBar(SnackBar(
+            content: Text('Brouillon enregistré, pièce non jointe — $echec'), backgroundColor: AppColors.error));
+        navigator.pushReplacement(MaterialPageRoute(builder: (_) => DemandeDetailScreen(id: id)));
+        return;
+      }
+    }
     if (soumettre) {
       try {
         final s = await demandesService.soumettre(id);
@@ -254,6 +332,7 @@ class _DemandeFormScreenState extends State<DemandeFormScreen> {
                 erreurs: Map.from(_erreurs['mission'] as Map? ?? {}),
               ),
             ],
+            if (!modification) ..._blocPieces(),
             if (_erreurs['circuit'] != null || _erreurs['pieces'] != null) ...[
               const SizedBox(height: 12),
               BandeauInfo(icone: Icons.error_outline_rounded, ton: TonPastille.rouge,
@@ -272,13 +351,71 @@ class _DemandeFormScreenState extends State<DemandeFormScreen> {
               icon: const Icon(Icons.save_outlined),
               label: Text(modification ? 'Enregistrer les modifications' : 'Enregistrer le brouillon'),
             ),
-            const SizedBox(height: 6),
-            Text('Les pièces justificatives se joignent depuis la fiche de la demande (photo ou fichier).',
-                style: Theme.of(context).textTheme.bodySmall, textAlign: TextAlign.center),
+            if (modification) ...[
+              const SizedBox(height: 6),
+              Text('Les pièces justificatives se gèrent depuis la fiche de la demande (photo ou fichier).',
+                  style: Theme.of(context).textTheme.bodySmall, textAlign: TextAlign.center),
+            ],
           ]),
         ),
       ]),
     );
+  }
+
+  Widget _lignePiece(({FichierChoisi fichier, int? type}) p, {bool avecType = false}) => ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.insert_drive_file_outlined, size: 20),
+        title: Text(p.fichier.nom, overflow: TextOverflow.ellipsis),
+        subtitle: avecType ? Text(_libelleType(p.type)) : null,
+        trailing: IconButton(
+          tooltip: 'Retirer',
+          icon: const Icon(Icons.close_rounded, color: AppColors.error),
+          onPressed: () => setState(() => _pieces.remove(p)),
+        ),
+      );
+
+  /// Pièces jointes à la création : pièces attendues à la soumission, puis autres pièces
+  List<Widget> _blocPieces() {
+    final attendues = _exigencesSoumission.map((e) => e['type_piece']).toSet();
+    return [
+      const LibelleSection('Pièces jointes'),
+      for (final e in _exigencesSoumission)
+        Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(
+                  child: Text('${e['type_piece_libelle']}${e['obligatoire'] == true ? ' *' : ' (facultative)'}',
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                ),
+                TextButton.icon(
+                  onPressed: () => _choisirPiece(e['type_piece'] as int?),
+                  icon: const Icon(Icons.attach_file_rounded, size: 18),
+                  label: const Text('Joindre'),
+                ),
+              ]),
+              for (final p in _pieces.where((p) => p.type == e['type_piece'])) _lignePiece(p),
+            ]),
+          ),
+        ),
+      for (final p in _pieces.where((p) => !attendues.contains(p.type))) _lignePiece(p, avecType: true),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          onPressed: _autrePiece,
+          icon: const Icon(Icons.add_rounded),
+          label: Text(_exigencesSoumission.isEmpty ? 'Joindre une pièce' : 'Autre pièce'),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text('Photo ou fichier, envoyés dès l\'enregistrement de la demande.',
+            style: Theme.of(context).textTheme.bodySmall),
+      ),
+    ];
   }
 
   Widget _champ(Widget child, String? erreur) => Padding(

@@ -896,6 +896,14 @@ tableaux de bord.
 - Ajout à tout moment autorisé par le statut : brouillon (demandeur),
   correction (demandeur), étape (valideur, si l'étape l'autorise), paiement
   (comptable), clôture (demandeur).
+- **Dès la création** (web et mobile, déc. 2026) : le formulaire de nouvelle
+  demande propose les pièces attendues à la soumission (obligatoires ou
+  facultatives) et des pièces libres avec leur type. Elles sont envoyées
+  juste après l'enregistrement du brouillon, puis la demande est soumise si
+  demandé ; une pièce obligatoire manquante bloque la soumission à l'écran.
+  Une pièce refusée (format, taille) laisse le brouillon, ouvert sur sa fiche.
+  Pour une demande initiée pour autrui, les pièces sont jointes à chaque
+  demande du groupe avant leur soumission.
 - Accès : demandeur, valideurs passés et présents de la demande, comptables,
   profils de consultation dans leur périmètre, administrateurs.
 - Téléchargement par URL signée et temporaire ; jamais de lien public.

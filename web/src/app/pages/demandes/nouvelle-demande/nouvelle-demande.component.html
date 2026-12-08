@@ -84,10 +84,44 @@
         <app-mission-form [mission]="mission" [typeDemande]="type.id!" [typeMission]="typeMission" [erreurs]="erreurs"
                           [groupe]="groupe"></app-mission-form>
       }
-      <!-- Pièces : celles de la soumission d'abord ; les autres sont annoncées avec leur moment -->
-      @if (piecesSoumission.length) {
-        <p class="small text-muted mt-3 mb-0"><i class="ri-attachment-line me-1"></i>À joindre depuis la fiche de la demande, avant la soumission :
-          @for (e of piecesSoumission; track e.id) { {{ e.type_piece_libelle }}{{ e.obligatoire ? ' (obligatoire)' : ' (facultative)' }}@if (!$last) { , } }</p>
+      <!-- Pièces jointes : choisies maintenant, envoyées dès l'enregistrement (avant la soumission) -->
+      <hr class="my-3">
+      <h6 class="mb-1"><i class="ri-attachment-2 me-1"></i>Pièces jointes</h6>
+      <p class="form-text mt-0 mb-2">PDF, images ou documents Office. Elles sont jointes à l'enregistrement{{ pourAutrui && beneficiaires.length > 1 ? ', sur chaque demande du groupe' : '' }} ;
+        vous pourrez en ajouter ou en retirer depuis la fiche tant que la demande n'est pas soumise.</p>
+      @for (e of piecesSoumission; track e.id) {
+        <div class="border rounded p-2 mb-2">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-medium">{{ e.type_piece_libelle }}</span>
+            <span class="badge" [class.bg-danger-subtle]="e.obligatoire" [class.text-danger]="e.obligatoire"
+                  [class.bg-light]="!e.obligatoire" [class.text-muted]="!e.obligatoire">{{ e.obligatoire ? 'Obligatoire' : 'Facultative' }}</span>
+            <label class="btn btn-sm btn-outline-primary ms-auto mb-0"><i class="ri-upload-2-line me-1"></i>Choisir
+              <input type="file" class="d-none" multiple [accept]="formats" (change)="choisirFichiers($event, e.type_piece)"
+                     [attr.aria-label]="'Joindre : ' + e.type_piece_libelle"></label>
+          </div>
+          @for (p of piecesDe(e); track $index) {
+            <div class="d-flex align-items-center small mt-1"><i class="ri-file-line me-1 text-muted"></i>{{ p.fichier.name }}
+              <span class="text-muted ms-1">({{ taille(p.fichier.size) }})</span>
+              <button type="button" class="btn btn-sm btn-link text-danger ms-auto py-0" (click)="retirerPiece(p)" title="Retirer"><i class="ri-close-line"></i></button></div>
+          }
+        </div>
+      }
+      <div class="row g-2 align-items-center">
+        <div class="col-md-5">
+          <select class="form-select form-select-sm" [(ngModel)]="typeAutre" aria-label="Type de l'autre pièce">
+            <option [ngValue]="null">— Type de pièce (facultatif) —</option>
+            @for (t of typesPieces; track t.id) { <option [ngValue]="t.id">{{ t.libelle }}</option> }
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="btn btn-sm btn-outline-secondary mb-0"><i class="ri-add-line me-1"></i>{{ piecesSoumission.length ? 'Autre pièce' : 'Joindre une pièce' }}
+            <input type="file" class="d-none" multiple [accept]="formats" (change)="choisirFichiers($event, typeAutre)" aria-label="Joindre une autre pièce"></label>
+        </div>
+      </div>
+      @for (p of autresPieces; track $index) {
+        <div class="d-flex align-items-center small mt-1"><i class="ri-file-line me-1 text-muted"></i>{{ p.fichier.name }}
+          <span class="text-muted ms-1">({{ taille(p.fichier.size) }} · {{ libelleTypePiece(p.type_piece) }})</span>
+          <button type="button" class="btn btn-sm btn-link text-danger ms-auto py-0" (click)="retirerPiece(p)" title="Retirer"><i class="ri-close-line"></i></button></div>
       }
       @if (piecesPlusTard.length) {
         <p class="small text-muted mt-1 mb-0"><i class="ri-time-line me-1"></i>Plus tard :

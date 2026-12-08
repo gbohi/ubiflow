@@ -71,7 +71,7 @@ const contenu = [
   puce([b('Location de véhicule : '), 'l\'immatriculation et la description du véhicule sont facultatives à la soumission. Le demandeur les complète ensuite depuis la fiche (« Compléter le véhicule ») ; elles figurent sur l\'ordre de mission, sinon la mention « à compléter » apparaît.']),
   puce([b('Pour un collaborateur (web) : '), 'le N+1 peut initier une demande pour toute son équipe, la DG et la DAF pour tous. Dans « Pour qui ? », choisir un ou plusieurs collaborateurs : une demande est créée pour chacun, liées par une référence de groupe. Pour une mission de groupe, désigner le collaborateur qui porte les frais communs (véhicule, frais cochés « Commun »). L\'étape de l\'initiateur dans le circuit est validée automatiquement (« Validée à l\'initiation par … »). L\'initiateur et le collaborateur peuvent corriger ; la clôture et le rapport restent au collaborateur. Mes demandes › « Pour mes collaborateurs » les regroupe.']),
   puce([b('Frais complémentaires et demande d\'annulation : '), 'choisir la demande concernée dans la liste proposée.']),
-  puce('« Enregistrer le brouillon » garde la demande modifiable ; « Soumettre » l\'envoie dans le circuit de validation. Les pièces exigées à la soumission doivent être jointes avant.'),
+  puce('« Enregistrer le brouillon » garde la demande modifiable ; « Soumettre » l\'envoie dans le circuit de validation. Les pièces se joignent dès la création, dans le bloc « Pièces jointes » du formulaire (pièces attendues pour ce type, puis « Autre pièce ») ; une pièce obligatoire manquante empêche de soumettre. On peut aussi en ajouter ou en retirer depuis la fiche tant que la demande n\'est pas soumise.'),
   puce('Après soumission, la fiche montre le statut, le circuit (étape en cours et valideurs prévus), l\'historique et les commentaires. Une demande retournée pour correction redevient modifiable : le demandeur la corrige puis clique sur « Soumettre à nouveau ».'),
   h2('2.1 Retrouver une demande dans les listes'),
   p('Toutes les listes (Mes demandes, À valider, À payer, Clôtures à contrôler, Reversements, Journal) ont la même barre de filtres, au-dessus du tableau :'),
@@ -206,7 +206,7 @@ const contenu = [
   tableau(['Je veux…', 'Sur mobile'], [
     ['Retrouver une demande', 'Onglet Demandes : filtres par statut (dont À clôturer et Annulées) ; chaque carte montre la référence et le montant, l\'objet, le type et l\'étape en cours, puis le statut.'],
     ['Voir ma synthèse', 'Onglet Accueil : mêmes indicateurs que sur le web, puis « À faire » avec un bouton par action, mes demandes en cours et les notifications.'],
-    ['Créer une demande', 'Action rapide de l\'accueil ou bouton « Nouvelle demande » de l\'onglet Demandes ; pour une mission, l\'estimation des frais s\'affiche pendant la saisie.'],
+    ['Créer une demande', 'Action rapide de l\'accueil ou bouton « Nouvelle demande » de l\'onglet Demandes ; pour une mission, l\'estimation des frais s\'affiche pendant la saisie ; les pièces (photo ou fichier) se joignent dès ce formulaire.'],
     ['Joindre un justificatif', 'Fiche de la demande → « Ajouter une pièce » : prendre une photo, choisir dans la galerie ou choisir un fichier (PDF, Word, Excel).'],
     ['Télécharger un document', 'Icône PDF en haut de la fiche : fiche, ordre de mission, note de frais, demande de paiement.'],
     ['Valider', 'Onglet À valider → fiche → Approuver, Retourner pour correction ou Rejeter (commentaire obligatoire pour retourner ou rejeter).'],

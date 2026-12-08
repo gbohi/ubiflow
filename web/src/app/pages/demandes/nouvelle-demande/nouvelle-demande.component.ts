@@ -1,12 +1,14 @@
 // src/app/pages/demandes/nouvelle-demande/nouvelle-demande.component.ts
 //
-// Nouvelle demande : choix du type, saisie, enregistrement en brouillon
-// (la soumission se fait depuis la fiche, après vérification du circuit).
+// Nouvelle demande : choix du type, saisie, pièces jointes, enregistrement en
+// brouillon ou soumission. Les pièces sont envoyées juste après la création du
+// brouillon, avant la soumission (les pièces obligatoires sont ainsi présentes).
 
 import { Component, OnInit, inject } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ToastrService } from 'ngx-toastr';
-import { DemandesService, TypeDemande, iconeType, teinteType } from 'src/app/core/services/demandes/demandes.service';
+import { DemandesService, ExigencePiece, TypeDemande, TypePiece, iconeType, teinteType } from 'src/app/core/services/demandes/demandes.service';
 import { messageErreur } from 'src/app/core/services/organisation/organisation.service';
 import { ContenuDemande } from '../champs-demande/champs-demande.component';
 import { TokenStorageService } from 'src/app/core/services/token-storage.service';
@@ -43,7 +45,14 @@ export class NouvelleDemandeComponent implements OnInit {
   porteurFrais: number | null = null;
   private moi: number | null = null;
 
+  // ── Pièces jointes choisies avant la création (envoyées après l'enregistrement) ──
+  readonly formats = '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods';
+  typesPieces: TypePiece[] = [];
+  pieces: { fichier: File; type_piece: number | null }[] = [];
+  typeAutre: number | null = null;
+
   ngOnInit(): void {
+    this.service.typesPieces().subscribe({ next: t => this.typesPieces = t.filter(x => x.actif), error: () => {} });
     this.service.beneficiaires().subscribe({ next: b => {
       const u = this.tokens.getUser();
       this.moi = u?.id ?? null;
@@ -124,6 +133,42 @@ export class NouvelleDemandeComponent implements OnInit {
               etape: 'demandée pendant la validation' } as Record<string, string>)[e.moment] ?? e.moment;
   }
 
+  /** Ajoute les fichiers choisis (pour une pièce attendue ou une autre pièce) ; formats refusés signalés */
+  choisirFichiers(evt: Event, typePiece: number | null): void {
+    const champ = evt.target as HTMLInputElement;
+    const extensions = this.formats.split(',');
+    for (const fichier of Array.from(champ.files ?? [])) {
+      const ext = '.' + (fichier.name.split('.').pop() ?? '').toLowerCase();
+      if (!extensions.includes(ext)) { this.toast.warning(`${fichier.name} : format non accepté (PDF, images, documents Office).`); continue; }
+      this.pieces.push({ fichier, type_piece: typePiece });
+    }
+    champ.value = '';
+  }
+  retirerPiece(p: { fichier: File; type_piece: number | null }): void { this.pieces = this.pieces.filter(x => x !== p); }
+  piecesDe(e: ExigencePiece) { return this.pieces.filter(p => p.type_piece === e.type_piece); }
+  get autresPieces() {
+    const attendues = this.piecesSoumission.map(e => e.type_piece);
+    return this.pieces.filter(p => !attendues.includes(p.type_piece as number));
+  }
+  libelleTypePiece(id: number | null): string { return this.typesPieces.find(t => t.id === id)?.libelle ?? 'Sans type'; }
+  taille(octets: number): string {
+    return octets >= 1048576 ? `${(octets / 1048576).toFixed(1).replace('.', ',')} Mo` : `${Math.max(1, Math.round(octets / 1024))} Ko`;
+  }
+  /** Pièces obligatoires à la soumission qui n'ont pas encore de fichier */
+  get piecesManquantes(): ExigencePiece[] { return this.piecesSoumission.filter(e => e.obligatoire && !this.piecesDe(e).length); }
+
+  /** Envoie les pièces choisies sur une demande ; renvoie le message d'erreur de la première qui échoue */
+  private async joindre(id: number): Promise<string | null> {
+    for (const p of this.pieces) {
+      try {
+        await firstValueFrom(this.service.ajouterDocument(id, p.fichier, p.type_piece));
+      } catch (e) {
+        return `${p.fichier.name} : ${messageErreur(e)}`;
+      }
+    }
+    return null;
+  }
+
   get avecParent(): boolean { return !!this.type?.parametres?.['parent']; }
 
   libelleParent(p: any): string {
@@ -148,15 +193,31 @@ export class NouvelleDemandeComponent implements OnInit {
     if (!this.type) return;
     if (!this.beneficiaires.length) { this.toast.warning('Choisissez au moins un collaborateur.'); return; }
     const n = this.beneficiaires.length;
+    if (soumettre && !this.confirmerPieces()) return;
     if (soumettre && !confirm(`Soumettre ${n > 1 ? `les ${n} demandes` : 'la demande'} pour validation ? Votre étape du circuit sera validée automatiquement.`)) return;
     this.enCours = true;
     this.erreurs = null;
+    // Avec des pièces : création en brouillon, envoi des pièces sur chaque demande, puis soumission
+    const avecPieces = this.pieces.length > 0;
     this.service.creerPourAutrui({
       type_demande: this.type.id!, objet: this.contenu.objet, montant_demande: this.contenu.montant_demande,
       donnees: this.contenu.donnees, ...(this.estMission ? { mission: this.mission } : {}),
-      beneficiaires: this.beneficiaires, porteur_frais: this.groupe && this.estMission ? this.porteurFrais : null, soumettre,
+      beneficiaires: this.beneficiaires, porteur_frais: this.groupe && this.estMission ? this.porteurFrais : null,
+      soumettre: soumettre && !avecPieces,
     }).subscribe({
-      next: r => {
+      next: async r => {
+        if (avecPieces) {
+          for (const d of r.demandes) {
+            const echec = await this.joindre(d.id);
+            if (echec) { d.erreur = `pièce non jointe (${echec})`; continue; }
+            if (soumettre) {
+              try {
+                const s = await firstValueFrom(this.service.soumettre(d.id));
+                d.reference = s.reference ?? null;
+              } catch (e: any) { d.erreur = e?.champs ?? messageErreur(e); }
+            }
+          }
+        }
         this.enCours = false;
         const echecs = r.demandes.filter(d => d.erreur);
         for (const d of echecs) {
@@ -172,17 +233,34 @@ export class NouvelleDemandeComponent implements OnInit {
     });
   }
 
-  /** Crée le brouillon ; avec soumettre=true, le soumet aussitôt. */
+  /** Pièce obligatoire manquante : on prévient avant de soumettre (le serveur la refuserait) */
+  private confirmerPieces(): boolean {
+    const m = this.piecesManquantes;
+    if (!m.length) return true;
+    this.toast.warning(`Pièce obligatoire à joindre avant de soumettre : ${m.map(e => e.type_piece_libelle).join(', ')}.`, '', { timeOut: 8000 });
+    return false;
+  }
+
+  /** Crée le brouillon, joint les pièces choisies ; avec soumettre=true, le soumet aussitôt. */
   enregistrer(soumettre = false): void {
     if (!this.type || this.enCours) return;
     if (this.pourAutrui) { this.enregistrerPourAutrui(soumettre); return; }
+    if (soumettre && !this.confirmerPieces()) return;
     if (soumettre && !confirm('Soumettre la demande pour validation ? Elle ne sera plus modifiable, sauf retour pour correction.')) return;
     this.enCours = true;
     this.erreurs = null;
     this.service.creer({ type_demande: this.type.id!, objet: this.contenu.objet, montant_demande: this.contenu.montant_demande,
                          donnees: this.contenu.donnees, ...(this.estMission ? { mission: this.mission } : {}),
                          ...(this.avecParent ? { demande_parent: this.parent } : {}) }).subscribe({
-      next: d => {
+      next: async d => {
+        const echec = this.pieces.length ? await this.joindre(d.id) : null;
+        if (echec) {
+          // Le brouillon existe : on l'ouvre pour rejoindre la pièce refusée
+          this.toast.error(`Pièce non jointe — ${echec}`, '', { timeOut: 10000 });
+          this.toast.info('La demande est enregistrée en brouillon : joignez la pièce depuis sa fiche.');
+          this.router.navigate(['/demandes', d.id]);
+          return;
+        }
         if (!soumettre) {
           this.toast.success('Brouillon enregistré.');
           this.router.navigate(['/demandes', d.id]);
