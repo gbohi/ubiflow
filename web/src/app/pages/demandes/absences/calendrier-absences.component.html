@@ -1,0 +1,59 @@
+<div class="lst">
+  <app-page-entete titre="Calendrier des absences" icone="ri-calendar-2-line"
+                   [fil]="[{label: 'Mes absences', lien: '/absences'}]"
+                   [sousTitre]="donnees ? 'Visibles : ' + (donnees.rh ? 'tous les salariés (RH)' : donnees.visibilite) : ''">
+    <a routerLink="/demandes/nouvelle" class="btn-ubi vert"><i class="ri-add-line"></i><span class="pe-lib">Demander une absence</span></a>
+  </app-page-entete>
+
+  <div class="lst-carte">
+    <div class="lst-barre d-flex flex-wrap align-items-center gap-2">
+      <button type="button" class="btn btn-sm btn-light" (click)="decaler(-1)" aria-label="Mois précédent"><i class="ri-arrow-left-s-line"></i></button>
+      <h6 class="mb-0 text-capitalize" style="min-width: 140px; text-align: center">{{ titre }}</h6>
+      <button type="button" class="btn btn-sm btn-light" (click)="decaler(1)" aria-label="Mois suivant"><i class="ri-arrow-right-s-line"></i></button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="aujourdhui()">Ce mois-ci</button>
+      @if (ref?.est_rh) {
+        <select class="form-select form-select-sm ms-md-3" style="max-width: 260px" [(ngModel)]="departement" (ngModelChange)="charger()" aria-label="Département">
+          <option [ngValue]="null">Tous les départements</option>
+          @for (d of departements; track d.id) { <option [ngValue]="d.id">{{ d.libelle_service }}</option> }
+        </select>
+      }
+      @if (chargement) { <span class="spinner-border spinner-border-sm text-primary"></span> }
+      <div class="ms-auto d-flex flex-wrap gap-3 small">
+        @for (l of legende; track l.libelle) { <span><span class="pastille me-1" [style.background-color]="l.couleur"></span>{{ l.libelle }}</span> }
+        <span><span class="pastille me-1 attente" style="background-color: #90a4ae"></span>En validation</span>
+      </div>
+    </div>
+    <div class="cal-wrap">
+      <table class="cal" data-test="calendrier">
+        <thead><tr><th class="nom">Collaborateur</th>
+          @for (j of jours; track j.date) {
+            <th class="j" [class.ko]="!j.ouvrable || j.ferie" [class.auj]="j.aujourdhui" [title]="j.ferie">
+              <div class="text-muted">{{ j.lettre }}</div><div>{{ j.num }}</div></th> }
+        </tr></thead>
+        <tbody>
+          @for (l of grille; track l.personne.id) {
+            <tr [class.moi]="l.personne.moi">
+              <td class="nom">{{ l.personne.nom }}@if (l.personne.moi) { <span class="text-muted"> (moi)</span> }
+                <div class="small text-muted">{{ l.personne.departement }}</div></td>
+              @for (c of l.cellules; track $index) {
+                <td class="j" [class.ko]="!jours[$index].ouvrable || jours[$index].ferie" [class.auj]="jours[$index].aujourdhui">
+                  @if (c.absence; as a) {
+                    @if (a.id) {
+                      <a class="demi" [routerLink]="['/demandes', a.id]" [title]="infobulle(a, l.personne.nom)" [class.attente]="enAttente(a)">
+                        <span [style.background-color]="c.matin ? (a.couleur || '#1565c0') : 'transparent'"></span>
+                        <span [style.background-color]="c.apresMidi ? (a.couleur || '#1565c0') : 'transparent'"></span></a>
+                    } @else {
+                      <div class="demi" [title]="infobulle(a, l.personne.nom)" [class.attente]="enAttente(a)">
+                        <span [style.background-color]="c.matin ? (a.couleur || '#1565c0') : 'transparent'"></span>
+                        <span [style.background-color]="c.apresMidi ? (a.couleur || '#1565c0') : 'transparent'"></span></div>
+                    }
+                  }
+                </td>
+              }
+            </tr>
+          } @empty { <tr><td [attr.colspan]="jours.length + 1"><div class="lst-vide"><h5>Personne à afficher</h5></div></td></tr> }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

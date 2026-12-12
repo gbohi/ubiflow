@@ -151,6 +151,23 @@
           <ng-select labelForId="ab-rc" [items]="responsabilites" bindValue="id" bindLabel="libelle" [multiple]="true"
                      [(ngModel)]="parametres.responsabilites_constat" [disabled]="!ecriture" placeholder="Aucune"></ng-select>
           <div class="form-text">Le délai de régularisation se règle sur chaque type « constaté ».</div>
+          <h6 class="mt-3">Calendrier des absences</h6>
+          <label class="form-label small" for="ab-cv">Chaque salarié voit les absences de</label>
+          <select id="ab-cv" class="form-select" [(ngModel)]="parametres.calendrier_visibilite" [disabled]="!ecriture">
+            @for (x of ref?.visibilites; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select>
+          <div class="form-text">« Son équipe » : lui-même, son N+1, ses collaborateurs directs et ceux qui ont le même N+1. Les RH voient tout le monde.</div>
+          <div class="form-check form-switch mt-2">
+            <input id="ab-ca" class="form-check-input" type="checkbox" [(ngModel)]="parametres.calendrier_en_attente" [disabled]="!ecriture">
+            <label class="form-check-label" for="ab-ca">Afficher aussi les absences en cours de validation</label></div>
+          <h6 class="mt-3">Justificatifs attendus</h6>
+          <div class="d-flex align-items-center gap-2">
+            <label class="form-label small mb-0" for="ab-rj">Rappel au salarié</label>
+            <input id="ab-rj" type="number" min="0" class="form-control form-control-sm" style="width: 80px"
+                   [(ngModel)]="parametres.relance_justificatif_jours" [disabled]="!ecriture">
+            <span class="small">jour(s) avant l'échéance</span></div>
+          <div class="form-check form-switch mt-2">
+            <input id="ab-ar" class="form-check-input" type="checkbox" [(ngModel)]="parametres.alerte_rh_justificatif" [disabled]="!ecriture">
+            <label class="form-check-label" for="ab-ar">Alerter les RH quand l'échéance est dépassée</label></div>
         </div>
       </div>
       @if (ecriture) {
@@ -277,6 +294,10 @@
               <label class="form-check-label" for="at-cf">Confidentiel</label></div>
               <div class="form-text">Le type précis, le motif et les pièces ne sont visibles que du salarié, de l'initiateur et des RH ;
                 les autres voient la catégorie.</div></div>
+            <div class="col-md-4"><div class="form-check form-switch">
+              <input id="at-vc" class="form-check-input" type="checkbox" [(ngModel)]="ficheType.visible_calendrier">
+              <label class="form-check-label" for="at-vc">Visible dans le calendrier de l'équipe</label></div>
+              <div class="form-text">Sinon, seuls le salarié, son N+1 et les RH la voient dans le calendrier.</div></div>
             <div class="col-md-4"><label class="form-label" for="at-ms">Saisie</label>
               <select id="at-ms" class="form-select" [(ngModel)]="ficheType.mode_saisie">
                 @for (x of ref?.saisies; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select>

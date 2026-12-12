@@ -21,12 +21,17 @@ import { ReversementsComponent } from './reversements/reversements.component';
 import { ClotureMissionComponent } from './cloture-mission/cloture-mission.component';
 import { CloturesComponent } from './clotures/clotures.component';
 import { PreferencesComponent } from './preferences/preferences.component';
+import { MesAbsencesComponent } from './absences/mes-absences.component';
+import { CalendrierAbsencesComponent } from './absences/calendrier-absences.component';
+import { ConstaterAbsenceComponent } from './absences/constater-absence.component';
+import { SuiviRhComponent } from './absences/suivi-rh.component';
 
 @NgModule({
   declarations: [
     ChampsDemandeComponent, MesDemandesComponent, NouvelleDemandeComponent, DemandeDetailComponent,
     AValiderComponent, DelegationsComponent, MissionFormComponent, AbsenceFormComponent, RecapMissionComponent,
     PaiementModalComponent, APayerComponent, ReversementsComponent, ClotureMissionComponent, CloturesComponent, PreferencesComponent,
+    MesAbsencesComponent, CalendrierAbsencesComponent, ConstaterAbsenceComponent, SuiviRhComponent,
   ],
   imports: [CommonModule, FormsModule, SharedModule, ModalModule.forRoot(), NgSelectModule, DemandesRoutingModule],
   exports: [ChampsDemandeComponent],

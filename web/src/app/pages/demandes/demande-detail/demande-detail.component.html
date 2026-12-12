@@ -90,6 +90,14 @@
               @if (a.remuneration_libelle) { <dt class="col-sm-4">Rémunération</dt>
                 <dd class="col-sm-8">{{ a.remuneration_libelle }}@if (a.taux_remuneration) { ({{ nombre(a.taux_remuneration) }} %) }</dd> }
               @if (a.motif) { <dt class="col-sm-4">Motif</dt><dd class="col-sm-8" style="white-space: pre-line">{{ a.motif }}</dd> }
+              @if (a.constat) { <dt class="col-sm-4">Constat</dt>
+                <dd class="col-sm-8"><span class="badge bg-warning-subtle text-warning-emphasis">Absence constatée</span>
+                  @if (a.regularisable_jusqu_au) { <span class="ms-1">régularisable par le salarié jusqu'au {{ a.regularisable_jusqu_au | date:'dd/MM/yyyy' }}</span> }</dd> }
+              @if (a.justificatif; as j) { <dt class="col-sm-4">Justificatif</dt>
+                <dd class="col-sm-8" data-test="justificatif-absence">
+                  @if (j.fourni) { <i class="ri-checkbox-circle-line text-success"></i> {{ j.type_piece_libelle || 'Justificatif' }} fourni }
+                  @else { <i class="ri-time-line text-warning"></i> {{ j.type_piece_libelle || 'Justificatif' }} à joindre (rubrique Documents)
+                    au plus tard le <b>{{ j.echeance | date:'dd/MM/yyyy' }}</b> }</dd> }
               @if (demande.calcul?.solde; as s) { <dt class="col-sm-4">Solde à la soumission</dt>
                 <dd class="col-sm-8">{{ s.libelle }} : {{ nombre(s.disponible) }} disponible(s)</dd> }
             </dl>

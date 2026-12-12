@@ -125,10 +125,13 @@ class CalculerAbsenceView(APIView):
             cible = int(request.data['demandeur'])
             if cible != request.user.pk:
                 demandeur = next((u for u in beneficiaires_possibles(request.user) if u.pk == cible), None)
+                if demandeur is None and request.data.get('mode_saisie') == 'constat':
+                    demandeur = next((u for u in constats.constatables(request.user) if u.pk == cible), None)
                 if demandeur is None:
                     raise Interdit("Collaborateur hors de votre périmètre.")
         try:
-            absence = regles.normaliser(categorie, request.data.get('absence'), complet=False)
+            absence = regles.normaliser(categorie, request.data.get('absence'), complet=False,
+                                        mode_saisie=request.data.get('mode_saisie') or None)
         except ErreurMetier as e:
             detail = e.detail.get('absence', {}) if isinstance(e.detail, dict) else {}
             return Response({'absence': None, 'erreurs': [str(v) for v in detail.values()],

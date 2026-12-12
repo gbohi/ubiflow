@@ -24,6 +24,9 @@
     </div>
     @if (typesAbsences.length) {
       <h6 class="mt-4 mb-3"><i class="ri-calendar-event-line me-1"></i>Absences</h6>
+      @if (regularisation; as r) {
+        <div class="alert alert-warning">Pour régulariser l'absence constatée <b>{{ r.reference }}</b>, choisissez la catégorie de l'absence justifiée.</div>
+      }
       <div class="row g-3">
         @for (t of typesAbsences; track t.id) {
           <div class="col-md-6 col-xl-4">
@@ -100,6 +103,15 @@
       }
       @if (estAbsence) {
         <hr class="my-3">
+        @if (regularisation; as r) {
+          <div class="alert alert-warning d-flex align-items-center gap-2" data-test="regularisation">
+            <i class="ri-error-warning-line fs-5"></i>
+            <div class="flex-grow-1">Régularisation de l'absence constatée <b>{{ r.reference }}</b> ({{ r.type_absence_libelle }},
+              du {{ r.debut | date: 'dd/MM/yyyy' }} au {{ r.fin | date: 'dd/MM/yyyy' }}), possible jusqu'au {{ r.limite | date: 'dd/MM/yyyy' }}.
+              Une fois cette demande approuvée, le constat est annulé.</div>
+            <button type="button" class="btn btn-sm btn-light" (click)="abandonnerRegularisation()">Ne pas régulariser</button>
+          </div>
+        }
         <app-absence-form [absence]="absence" [categorie]="type.id!" [demandeur]="demandeurAbsence" [erreurs]="erreurs"
                           (typeChange)="changerTypeAbsence($event)"></app-absence-form>
       }

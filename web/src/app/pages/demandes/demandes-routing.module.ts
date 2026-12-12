@@ -10,6 +10,11 @@ import { APayerComponent } from './a-payer/a-payer.component';
 import { ReversementsComponent } from './reversements/reversements.component';
 import { CloturesComponent } from './clotures/clotures.component';
 import { PreferencesComponent } from './preferences/preferences.component';
+import { MesAbsencesComponent } from './absences/mes-absences.component';
+import { CalendrierAbsencesComponent } from './absences/calendrier-absences.component';
+import { ConstaterAbsenceComponent } from './absences/constater-absence.component';
+import { SuiviRhComponent } from './absences/suivi-rh.component';
+import { ROLES_RH } from 'src/app/core/helpers/roles';
 import { RoleGuard } from 'src/app/core/guards/role.guard';
 import { ROLES_TRESORERIE } from 'src/app/core/services/tresorerie/tresorerie.service';
 
@@ -18,6 +23,11 @@ const routes: Routes = [
   { path: 'demandes', component: MesDemandesComponent, title: 'Mes demandes | UbiFlow' },
   { path: 'demandes/nouvelle', component: NouvelleDemandeComponent, title: 'Nouvelle demande | UbiFlow' },
   { path: 'demandes/:id', component: DemandeDetailComponent, title: 'Demande | UbiFlow' },
+  { path: 'absences', component: MesAbsencesComponent, title: 'Mes absences | UbiFlow' },
+  { path: 'absences/calendrier', component: CalendrierAbsencesComponent, title: 'Calendrier des absences | UbiFlow' },
+  { path: 'absences/constater', component: ConstaterAbsenceComponent, title: 'Constater une absence | UbiFlow' },
+  { path: 'absences/suivi', component: SuiviRhComponent, canActivate: [RoleGuard], data: { roles: ROLES_RH },
+    title: 'Suivi des absences | UbiFlow' },
   { path: 'validations', component: AValiderComponent, title: 'À valider | UbiFlow' },
   { path: 'notifications/preferences', component: PreferencesComponent, title: 'Préférences de notification | UbiFlow' },
   { path: 'delegations', component: DelegationsComponent, title: 'Délégations | UbiFlow' },

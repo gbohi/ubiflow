@@ -1,0 +1,63 @@
+<div class="lst">
+  <app-page-entete titre="Mes absences" icone="ri-calendar-event-line" sousTitre="Mes soldes, leurs mouvements et mes absences à régulariser">
+    <a routerLink="/absences/calendrier" class="btn-ubi"><i class="ri-calendar-2-line"></i><span class="pe-lib">Calendrier de l'équipe</span></a>
+    @if (ref?.peut_constater) {
+      <a routerLink="/absences/constater" class="btn-ubi"><i class="ri-user-unfollow-line"></i><span class="pe-lib">Constater une absence</span></a>
+    }
+    <a routerLink="/demandes/nouvelle" class="btn-ubi vert"><i class="ri-add-line"></i><span class="pe-lib">Demander une absence</span></a>
+  </app-page-entete>
+
+  @for (r of aRegulariser; track r.id) {
+    <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2" data-test="a-regulariser">
+      <i class="ri-error-warning-line fs-5"></i>
+      <div class="flex-grow-1">Absence constatée <a [routerLink]="['/demandes', r.id]">{{ r.reference }}</a> :
+        {{ r.type_absence_libelle }} du {{ r.debut | date:'dd/MM/yyyy' }} au {{ r.fin | date:'dd/MM/yyyy' }}.
+        Vous pouvez la régulariser jusqu'au <b>{{ r.limite | date:'dd/MM/yyyy' }}</b>.</div>
+      <a class="btn btn-sm btn-warning" routerLink="/demandes/nouvelle" [queryParams]="{regularise: r.id}">Régulariser</a>
+    </div>
+  }
+
+  @if (chargement) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+  @else {
+    <div class="row g-3 mb-3">
+      @for (s of soldes; track s.compteur) {
+        <div class="col-md-6 col-xl-4">
+          <button type="button" class="lst-carte p-3 w-100 text-start border" [class.border-primary]="compteur === s.compteur" (click)="choisir(s.compteur)">
+            <div class="d-flex align-items-center mb-2"><i class="ri-timer-line me-2 text-primary"></i><b>{{ s.libelle }}</b>
+              <small class="text-muted ms-auto">{{ s.periode_debut | date:'dd/MM/yyyy' }} → {{ s.periode_fin | date:'dd/MM/yyyy' }}</small></div>
+            @if (!s.ouvert) { <div class="text-muted small">Aucun droit ouvert pour le moment.</div> }
+            @else {
+              <div class="d-flex gap-4">
+                <div><div class="fs-3 fw-bold">{{ nombre(s.disponible) }}</div><small class="text-muted">disponible(s)</small></div>
+                <div><div class="fs-5">{{ nombre(s.solde) }}</div><small class="text-muted">solde</small></div>
+                <div><div class="fs-5">{{ nombre(s.en_attente) }}</div><small class="text-muted">en validation</small></div>
+              </div>
+              <small class="text-muted">{{ s.unite_libelle }}s</small>
+            }
+          </button>
+        </div>
+      } @empty { <div class="col-12"><div class="lst-carte"><div class="lst-vide"><i class="ri-timer-line"></i><h5>Aucun compteur</h5></div></div></div> }
+    </div>
+
+    @if (compteur) {
+      <div class="lst-carte">
+        <div class="lst-barre d-flex align-items-center"><h6 class="mb-0">Mouvements</h6>
+          <div class="ms-auto"><app-export-liste titre="Mouvements du compteur" [lignes]="lignesExport" [colonnes]="colonnesExport"></app-export-liste></div></div>
+        <div class="lst-table-wrap lst-cartes-wrap">
+          <table class="lst-table lst-cartes">
+            <thead><tr><th>Date</th><th>Mouvement</th><th class="text-end">Jours</th><th>Motif</th><th>Demande</th></tr></thead>
+            <tbody>
+              @for (m of mouvements; track m.id) {
+                <tr><td data-label="Date">{{ m.date | date:'dd/MM/yyyy' }}</td>
+                  <td class="lst-c-principal">{{ m.nature_libelle }}</td>
+                  <td data-label="Jours" class="text-end fw-semibold" [class.text-danger]="+m.jours < 0" [class.text-success]="+m.jours > 0">{{ +m.jours > 0 ? '+' : '' }}{{ nombre(m.jours) }}</td>
+                  <td data-label="Motif" class="small">{{ m.motif }}@if (m.auteur_nom) { <span class="text-muted"> · {{ m.auteur_nom }}</span> }</td>
+                  <td data-label="Demande">@if (m.demande) { <a [routerLink]="['/demandes', m.demande]">{{ m.demande_reference }}</a> }</td></tr>
+              } @empty { <tr><td colspan="5"><div class="lst-vide"><h5>Aucun mouvement</h5></div></td></tr> }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+  }
+</div>

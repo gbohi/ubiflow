@@ -335,7 +335,20 @@ class DemandeDetailSerializer(DemandeListeSerializer):
         return (obj.donnees or {}).get('mission') if obj.type_demande.famille == 'mission' else None
 
     def get_absence(self, obj):
-        return (obj.donnees or {}).get('absence') if obj.type_demande.famille == 'absence' else None
+        if obj.type_demande.famille != 'absence':
+            return None
+        a = dict((obj.donnees or {}).get('absence') or {})
+        # Justificatif à fournir au retour : échéance et état (masqués avec le reste si confidentiel)
+        from absences.suivi import echeance_justificatif, justificatif_fourni
+        echeance, t = echeance_justificatif(obj)
+        if echeance and obj.statut not in ('brouillon', 'rejetee', 'annulee'):
+            a['justificatif'] = {'echeance': echeance.isoformat(), 'fourni': justificatif_fourni(obj, t),
+                                 'type_piece_libelle': t.type_piece.libelle if t.type_piece_id else ''}
+        if a.get('constat') and obj.statut not in ('rejetee', 'annulee'):
+            from absences.constats import delai_regularisation
+            limite = delai_regularisation(obj)
+            a['regularisable_jusqu_au'] = limite.isoformat() if limite else None
+        return a
 
     def get_calcul(self, obj):
         """Récapitulatif figé de la version soumise (ce que le demandeur a vu)."""

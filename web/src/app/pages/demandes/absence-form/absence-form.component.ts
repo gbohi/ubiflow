@@ -26,6 +26,8 @@ export class AbsenceFormComponent implements OnInit, OnChanges {
   /** Demande pour un collaborateur : ses règles et son solde */
   @Input() demandeur: number | null = null;
   @Input() erreurs: any = null;
+  /** « demande » (saisie par le salarié) ou « constat » (absence constatée par le N+1 ou les RH) */
+  @Input() modeSaisie = 'demande';
   /** Type choisi (pour la pièce justificative attendue et l'objet de la demande) */
   @Output() typeChange = new EventEmitter<TypeAbsence | null>();
 
@@ -43,7 +45,7 @@ export class AbsenceFormComponent implements OnInit, OnChanges {
       debounceTime(300),
       switchMap(() => {
         this.calcul = true;
-        return this.service.calculer(this.categorie, this.absence, this.demandeId, this.demandeur).pipe(catchError(() => of(null)));
+        return this.service.calculer(this.categorie, this.absence, this.demandeId, this.demandeur, this.modeSaisie).pipe(catchError(() => of(null)));
       }),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe(r => { this.calcul = false; this.resultat = r; });
@@ -51,7 +53,7 @@ export class AbsenceFormComponent implements OnInit, OnChanges {
 
   ngOnChanges(ch: SimpleChanges): void {
     if (ch['categorie']) {
-      this.service.types({ categorie: this.categorie, actifs: true, mode_saisie: 'demande' }).subscribe(t => {
+      this.service.types({ categorie: this.categorie, actifs: true, mode_saisie: this.modeSaisie }).subscribe(t => {
         this.types = t;
         if (!t.find(x => x.code === this.absence['type_absence'])) this.absence['type_absence'] = t.length === 1 ? t[0].code : '';
         this.changerType();

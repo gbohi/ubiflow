@@ -94,7 +94,7 @@ export class AbsencesParametresComponent implements OnInit {
       duree: null, unite: 'ouvrable', demi_journee: true, compteur: null, remuneration: 'maintenue', taux_remuneration: null,
       anciennete_min_mois: 0, public: 'tous', justificatif: 'aucun', type_piece: null, moment_justificatif: 'avant',
       delai_justificatif_jours: null, delai_prevenance_jours: 0, a_posteriori: false, delai_a_posteriori_jours: null,
-      validation_hierarchique: true, validation_rh: true, confidentiel: false, mode_saisie: 'demande', regularisable: false,
+      validation_hierarchique: true, validation_rh: true, confidentiel: false, visible_calendrier: true, mode_saisie: 'demande', regularisable: false,
       delai_regularisation_jours: null, actif: true, ordre: 100,
     };
   }

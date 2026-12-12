@@ -1,0 +1,174 @@
+<div class="lst">
+  <app-page-entete titre="Suivi des absences" icone="ri-user-settings-line" [fil]="[{label: 'Mes absences', lien: '/absences'}]"
+                   sousTitre="Soldes des salariés, reprise, export paie et statistiques">
+    <a routerLink="/absences/calendrier" class="btn-ubi"><i class="ri-calendar-2-line"></i><span class="pe-lib">Calendrier</span></a>
+  </app-page-entete>
+
+  <ul class="nav nav-pills gap-1 mb-3">
+    <li class="nav-item"><button type="button" class="nav-link" [class.active]="onglet === 'soldes'" (click)="onglet = 'soldes'"><i class="ri-scales-3-line me-1"></i>Soldes</button></li>
+    <li class="nav-item"><button type="button" class="nav-link" [class.active]="onglet === 'reprise'" (click)="onglet = 'reprise'"><i class="ri-file-upload-line me-1"></i>Reprise des soldes</button></li>
+    <li class="nav-item"><button type="button" class="nav-link" [class.active]="onglet === 'paie'" (click)="onglet = 'paie'"><i class="ri-file-excel-2-line me-1"></i>Export paie</button></li>
+    <li class="nav-item"><button type="button" class="nav-link" [class.active]="onglet === 'stats'" (click)="onglet = 'stats'; stats || chargerStats()"><i class="ri-bar-chart-2-line me-1"></i>Statistiques</button></li>
+  </ul>
+
+  @if (onglet === 'soldes') {
+    <div class="lst-carte">
+      <div class="lst-barre d-flex flex-wrap gap-2 align-items-center">
+        <input type="search" class="form-control form-control-sm" style="max-width: 280px" placeholder="Matricule, nom…"
+               [(ngModel)]="recherche" (keyup.enter)="chargerSoldes()" aria-label="Rechercher un salarié">
+        <button type="button" class="btn btn-sm btn-light" (click)="chargerSoldes()"><i class="ri-search-line"></i></button>
+        @if (chargement) { <span class="spinner-border spinner-border-sm text-primary"></span> }
+        <div class="ms-auto"><app-export-liste titre="Soldes des absences" [lignes]="lignesSoldes" [colonnes]="colonnesSoldes"></app-export-liste></div>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 lst-table" data-test="soldes-salaries">
+          <thead><tr><th>Salarié</th><th>Département</th>
+            @for (c of soldes?.compteurs ?? []; track c.code) { <th class="text-end">{{ c.libelle }}<div class="small text-muted fw-normal">disponible (solde)</div></th> }</tr></thead>
+          <tbody>
+            @for (s of soldes?.salaries ?? []; track s.id) {
+              <tr role="button" (click)="ouvrir(s)">
+                <td data-label="Salarié"><b>{{ s.nom }}</b><div class="small text-muted">{{ s.matricule }}</div></td>
+                <td data-label="Département">{{ s.departement }}</td>
+                @for (c of soldes!.compteurs; track c.code) {
+                  <td class="text-end" [attr.data-label]="c.libelle">
+                    @if (s.soldes[c.code]; as so) {
+                      <b [class.text-danger]="+so.disponible < 0">{{ nombre(so.disponible) }}</b>
+                      <span class="text-muted small"> ({{ nombre(so.solde) }})</span>
+                    } @else { <span class="text-muted">—</span> }
+                  </td>
+                }
+              </tr>
+            } @empty { <tr><td [attr.colspan]="2 + (soldes?.compteurs?.length ?? 0)"><div class="lst-vide"><h5>Aucun salarié</h5></div></td></tr> }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
+  @if (onglet === 'reprise') {
+    <div class="card" style="max-width: 1000px"><div class="card-body">
+      <p class="text-muted small">Reprise des soldes au démarrage (ou après une régularisation hors application) : le fichier donne, par salarié et compteur,
+        le solde à une date. L'écart avec le solde calculé est enregistré comme mouvement « Reprise ». Le fichier est d'abord contrôlé ;
+        rien n'est enregistré tant qu'une ligne est en erreur.</p>
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <button type="button" class="btn btn-light" (click)="telechargerModele()"><i class="ri-download-2-line me-1"></i>Télécharger le modèle</button>
+        <input type="file" class="form-control" style="max-width: 360px" accept=".xlsx" (change)="choisirFichier($event)" aria-label="Fichier de reprise">
+        <button type="button" class="btn btn-outline-primary" [disabled]="!fichier || envoi" (click)="importer(false)">Contrôler</button>
+        <button type="button" class="btn btn-primary" [disabled]="!fichier || envoi || !resultat || resultat.erreurs > 0 || resultat.enregistre" (click)="importer(true)">Enregistrer</button>
+        @if (envoi) { <span class="spinner-border spinner-border-sm text-primary"></span> }
+      </div>
+      @if (erreurReprise) { <div class="alert alert-danger">{{ erreurReprise }}</div> }
+      @if (resultat; as r) {
+        <div class="alert" [class.alert-success]="!r.erreurs" [class.alert-warning]="r.erreurs">
+          {{ r.lignes.length }} ligne(s), {{ r.erreurs }} en erreur.
+          @if (r.enregistre) { Soldes enregistrés. } @else if (!r.erreurs) { Contrôle réussi : vous pouvez enregistrer. }
+        </div>
+        <div class="table-responsive"><table class="table table-sm align-middle">
+          <thead><tr><th>Ligne</th><th>Matricule</th><th>Salarié</th><th>Compteur</th><th class="text-end">Solde</th><th>Date</th><th>Contrôle</th></tr></thead>
+          <tbody>@for (l of r.lignes; track l.ligne) {
+            <tr [class.table-danger]="l.erreurs.length"><td>{{ l.ligne }}</td><td>{{ l.matricule }}</td><td>{{ l.nom }}</td><td>{{ l.compteur }}</td>
+              <td class="text-end">{{ nombre(l.solde) }}</td><td>{{ l.date | date: 'dd/MM/yyyy' }}</td>
+              <td>@if (l.erreurs.length) { <span class="text-danger small">{{ l.erreurs.join(' ; ') }}</span> } @else { <i class="ri-check-line text-success"></i> }</td></tr>
+          }</tbody>
+        </table></div>
+      }
+    </div></div>
+  }
+
+  @if (onglet === 'paie' || onglet === 'stats') {
+    <div class="card mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-end">
+      <div><label class="form-label" for="p-du">Du</label><input id="p-du" type="date" class="form-control" [(ngModel)]="du"></div>
+      <div><label class="form-label" for="p-au">Au</label><input id="p-au" type="date" class="form-control" [(ngModel)]="au"></div>
+      <div style="min-width: 240px"><label class="form-label" for="p-dep">Département</label>
+        <select id="p-dep" class="form-select" [(ngModel)]="departement">
+          <option [ngValue]="null">Tous</option>
+          @for (d of departements; track d.id) { <option [ngValue]="d.id">{{ d.libelle_service }}</option> }
+        </select></div>
+      @if (onglet === 'paie') {
+        <div class="form-check mb-2"><input id="p-val" type="checkbox" class="form-check-input" [(ngModel)]="enValidation">
+          <label class="form-check-label" for="p-val">Inclure les absences en cours de validation</label></div>
+        <button type="button" class="btn btn-success" [disabled]="envoi" (click)="exporterPaie()" data-test="export-paie">
+          <i class="ri-file-excel-2-line me-1"></i>Exporter pour la paie</button>
+      } @else {
+        <button type="button" class="btn btn-primary" [disabled]="envoi" (click)="chargerStats()"><i class="ri-refresh-line me-1"></i>Calculer</button>
+      }
+      @if (envoi) { <span class="spinner-border spinner-border-sm text-primary mb-2"></span> }
+    </div></div>
+    @if (onglet === 'paie') {
+      <div class="alert alert-light border small">Le fichier contient : le détail des absences de la période (jours sur la période, rémunération,
+        jours non rémunérés), une synthèse par salarié et les paramètres de l'export. Les absences à cheval sur la période sont proratisées.</div>
+    }
+  }
+
+  @if (onglet === 'stats' && stats; as s) {
+    <div class="row g-3 mb-3">
+      <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Taux d'absentéisme</div><h3 class="mb-0" data-test="taux">{{ nombre(s.taux_absenteisme) }} %</h3></div></div></div>
+      <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Jours d'absence</div><h3 class="mb-0">{{ nombre(s.jours_absence) }}</h3><div class="small text-muted">sur {{ nombre(s.jours_ouvrables) }} jours ouvrables</div></div></div></div>
+      <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Effectif</div><h3 class="mb-0">{{ s.effectif }}</h3></div></div></div>
+      <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Salariés absents</div><h3 class="mb-0">{{ s.salaries_absents }}</h3></div></div></div>
+    </div>
+    <div class="row g-3">
+      @for (b of [{t: 'Par catégorie', l: s.par_categorie}, {t: 'Par type', l: s.par_type}, {t: 'Par département', l: s.par_departement}, {t: 'Salariés les plus absents', l: s.par_salarie}]; track b.t) {
+        <div class="col-lg-6"><div class="lst-carte h-100">
+          <div class="lst-barre d-flex align-items-center"><h6 class="mb-0">{{ b.t }}</h6>
+            <div class="ms-auto"><app-export-liste [titre]="'Absences — ' + b.t" [lignes]="lignesStat(b.l)" [colonnes]="colonnesStat"></app-export-liste></div></div>
+          <table class="table table-sm mb-0"><thead><tr><th>Libellé</th><th class="text-end">Jours</th><th class="text-end">Absences</th><th style="width: 35%">Part</th></tr></thead>
+            <tbody>@for (x of b.l; track x.libelle) {
+              <tr><td>{{ x.libelle }}</td><td class="text-end">{{ nombre(x.jours) }}</td><td class="text-end">{{ x.nombre }}</td>
+                <td><div class="d-flex align-items-center gap-2"><div class="progress flex-grow-1" style="height: 6px"><div class="progress-bar" [style.width.%]="+x.part"></div></div><span class="small">{{ nombre(x.part) }} %</span></div></td></tr>
+            } @empty { <tr><td colspan="4" class="text-muted text-center">Aucune absence</td></tr> }</tbody></table>
+        </div></div>
+      }
+      <div class="col-12"><div class="lst-carte">
+        <div class="lst-barre d-flex align-items-center"><h6 class="mb-0">Par mois</h6>
+          <div class="ms-auto"><app-export-liste titre="Absentéisme par mois" [lignes]="lignesStat(s.par_mois)" [colonnes]="colonnesMois"></app-export-liste></div></div>
+        <table class="table table-sm mb-0"><thead><tr><th>Mois</th><th class="text-end">Jours d'absence</th><th class="text-end">Taux d'absentéisme</th></tr></thead>
+          <tbody>@for (m of s.par_mois; track m.libelle) { <tr><td>{{ m.libelle }}</td><td class="text-end">{{ nombre(m.jours) }}</td><td class="text-end">{{ nombre(m.taux) }} %</td></tr> }</tbody></table>
+      </div></div>
+    </div>
+    <p class="small text-muted mt-2">Calcul en jours ouvrables (paramétrage « Absences ») ; taux = jours d'absence ÷ (jours ouvrables × effectif). Les absences validées seulement.</p>
+  }
+</div>
+
+<div bsModal #ficheModal="bs-modal" class="modal fade" [config]="{backdrop: 'static'}">
+  <div class="modal-dialog modal-xl"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Compteurs — {{ salarie?.nom }} ({{ salarie?.matricule }})</h5>
+      <button type="button" class="btn-close" aria-label="Fermer" (click)="ficheModal.hide()"></button></div>
+    <div class="modal-body">
+      @if (salarie) {
+        <div class="row g-2 mb-3">
+          @for (c of soldes?.compteurs ?? []; track c.code) {
+            @if (salarie.soldes[c.code]; as so) {
+              <div class="col-md-4"><div class="border rounded p-2">
+                <div class="small text-muted">{{ c.libelle }} · {{ so.periode_debut | date: 'dd/MM/yyyy' }} – {{ so.periode_fin | date: 'dd/MM/yyyy' }}</div>
+                <div><b>{{ nombre(so.disponible) }}</b> disponible · solde {{ nombre(so.solde) }} · en attente {{ nombre(so.en_attente) }}</div>
+              </div></div>
+            }
+          }
+        </div>
+        <h6>Ajustement</h6>
+        <div class="row g-2 align-items-end mb-1">
+          <div class="col-md-3"><label class="form-label" for="aj-c">Compteur</label>
+            <select id="aj-c" class="form-select" [(ngModel)]="ajustement.compteur">
+              @for (c of soldes?.compteurs ?? []; track c.code) { <option [value]="c.code">{{ c.libelle }}</option> }</select></div>
+          <div class="col-md-2"><label class="form-label" for="aj-j">Jours (±)</label>
+            <input id="aj-j" class="form-control" [(ngModel)]="ajustement.jours" placeholder="ex. 2 ou -1,5"></div>
+          <div class="col-md-5"><label class="form-label" for="aj-m">Motif <span class="text-danger">*</span></label>
+            <input id="aj-m" class="form-control" [(ngModel)]="ajustement.motif" maxlength="500"></div>
+          <div class="col-md-2"><button type="button" class="btn btn-primary w-100" [disabled]="envoi || !ajustement.jours || !ajustement.motif.trim()" (click)="ajuster()">Ajuster</button></div>
+        </div>
+        @if (erreurAjustement) { <div class="text-danger small mb-2">{{ erreurAjustement }}</div> }
+        <div class="d-flex align-items-center mt-3"><h6 class="mb-0">Mouvements</h6>
+          <div class="ms-auto"><app-export-liste [titre]="'Mouvements — ' + salarie.nom" [lignes]="lignesMouvements" [colonnes]="colonnesMouvements"></app-export-liste></div></div>
+        <div class="table-responsive" style="max-height: 340px"><table class="table table-sm align-middle">
+          <thead><tr><th>Date</th><th>Compteur</th><th>Mouvement</th><th class="text-end">Jours</th><th>Motif / demande</th><th>Auteur</th></tr></thead>
+          <tbody>@for (m of mouvements; track m.id) {
+            <tr><td>{{ m.date | date: 'dd/MM/yyyy' }}</td><td>{{ m.compteur_libelle }}</td><td>{{ m.nature_libelle }}</td>
+              <td class="text-end" [class.text-danger]="+m.jours < 0">{{ nombre(m.jours) }}</td>
+              <td>{{ m.motif }}@if (m.demande) { <a [routerLink]="['/demandes', m.demande]" (click)="ficheModal.hide()">{{ m.demande_reference }}</a> }</td>
+              <td>{{ m.auteur_nom }}</td></tr>
+          } @empty { <tr><td colspan="6" class="text-muted text-center">Aucun mouvement</td></tr> }</tbody></table></div>
+      }
+    </div>
+  </div></div>
+</div>

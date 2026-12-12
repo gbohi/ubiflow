@@ -290,6 +290,26 @@ class ConstatTests(AbsenceBase):
                                 debut=hier, fin=hier, regularise=c['id'])
         self.assertIn('délai de régularisation', str(self.soumettre(pk, attendu=400)))
 
+    def test_apercu_et_fiche_du_constat(self):
+        hier = str(timezone.localdate() - timedelta(days=1))
+        saisie = {'type_absence': 'absence_injustifiee', 'debut': hier, 'fin': hier}
+        # Aperçu du calcul par le N+1 pour son collaborateur, en mode constat ; refusé à un tiers
+        self.en(self.chef)
+        r = self.client.post('/api/api/absences/calculer/', {'categorie': self.abs10.pk, 'absence': saisie,
+                                                             'demandeur': self.agent.pk, 'mode_saisie': 'constat'}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertTrue(r.data['absence']['constat'])
+        self.en(self.autre)
+        r = self.client.post('/api/api/absences/calculer/', {'categorie': self.abs10.pk, 'absence': saisie,
+                                                             'demandeur': self.agent.pk, 'mode_saisie': 'constat'}, format='json')
+        self.assertEqual(r.status_code, 403)
+        # Fiche : date limite de régularisation
+        c = self.constater(self.chef)
+        self.en(self.agent)
+        a = self.client.get(f"/api/api/demandes/{c['id']}/").data['absence']
+        self.assertTrue(a['constat'])
+        self.assertIsNotNone(a['regularisable_jusqu_au'])
+
     def test_constat_par_n1_desactive(self):
         p = ParametresAbsence.charger()
         p.constat_par_n_plus_1 = False
@@ -366,7 +386,9 @@ class JustificatifTests(AbsenceBase):
         self.assertEqual(Notification.objects.count(), n)     # une seule fois
         # Le salarié peut joindre le certificat après l'approbation
         self.en(self.agent)
+        self.assertFalse(self.client.get(f'/api/api/demandes/{pk}/').data['absence']['justificatif']['fourni'])
         piece = TypeAbsence.objects.get(code='maladie').type_piece_id
         r = self.client.post(f'/api/api/demandes/{pk}/documents/',
                              {'fichier': SimpleUploadedFile('certificat.pdf', b'%PDF-1.4 test'), 'type_piece': piece})
         self.assertEqual(r.status_code, 201, r.data)
+        self.assertTrue(self.client.get(f'/api/api/demandes/{pk}/').data['absence']['justificatif']['fourni'])

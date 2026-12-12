@@ -12,7 +12,7 @@ import { DemandesService, ExigencePiece, TypeDemande, TypePiece, iconeType, tein
 import { messageErreur } from 'src/app/core/services/organisation/organisation.service';
 import { ContenuDemande } from '../champs-demande/champs-demande.component';
 import { TokenStorageService } from 'src/app/core/services/token-storage.service';
-import { TypeAbsence } from 'src/app/core/services/absences/absences.service';
+import { ARegulariser, AbsencesService, TypeAbsence } from 'src/app/core/services/absences/absences.service';
 
 @Component({
   selector: 'app-nouvelle-demande',
@@ -33,6 +33,11 @@ export class NouvelleDemandeComponent implements OnInit {
   mission: Record<string, any> = {};
   absence: Record<string, any> = {};
   typeAbsence: TypeAbsence | null = null;
+  /** Absence constatée que la demande régularise (lien « Régulariser » de Mes absences) */
+  regularisation: ARegulariser | null = null;
+  /** Catégories d'absence ouvertes à la demande (une catégorie de seuls constats n'est pas proposée) */
+  private categoriesDemandables: Set<number> | null = null;
+  private readonly absences = inject(AbsencesService);
   /** Demande à laquelle rattacher la nouvelle (frais complémentaires, annulation) */
   parents: any[] = [];
   parent: number | null = null;
@@ -64,6 +69,10 @@ export class NouvelleDemandeComponent implements OnInit {
         ? [{ id: this.moi, nom: `${u.prenom ?? ''} ${u.nom ?? ''}`.trim() + ' (moi)', matricule: u.username ?? '' }, ...b.collaborateurs]
         : [];
     }, error: () => {} });
+    this.absences.categories(true).subscribe({
+      next: c => this.categoriesDemandables = new Set(c.filter(x => (x.nombre_types_demande ?? 1) > 0).map(x => x.id!)),
+      error: () => {},
+    });
     this.service.types().subscribe({
       next: t => {
         this.types = t.filter(x => x.circuit_publie);
@@ -74,6 +83,12 @@ export class NouvelleDemandeComponent implements OnInit {
         const choisi = this.types.find(x => x.id === id || (!!q.get('code') && x.code === q.get('code')))
           ?? (this.types.length === 1 ? this.types[0] : null);
         if (choisi) this.choisir(choisi);
+        const reg = Number(q.get('regularise'));
+        if (reg) this.absences.aRegulariser().subscribe(r => {
+          this.regularisation = r.find(x => x.id === reg) ?? null;
+          if (!this.regularisation) this.toast.warning("Cette absence constatée n'est plus régularisable.");
+          else if (this.estAbsence) this.absence = this.saisieRegularisation();
+        });
       },
       error: e => { this.chargement = false; this.toast.error(messageErreur(e)); },
     });
@@ -95,7 +110,7 @@ export class NouvelleDemandeComponent implements OnInit {
     this.contenu = { objet: '', montant_demande: null, devise: 'XOF', donnees: {} };
     this.objetAuto = '';
     this.mission = {};
-    this.absence = {};
+    this.absence = t.famille === 'absence' ? this.saisieRegularisation() : {};
     this.typeAbsence = null;
     this.parents = [];
     this.parent = null;
@@ -168,7 +183,19 @@ export class NouvelleDemandeComponent implements OnInit {
 
   /** Cartes du choix du type : demandes, puis catégories d'absence */
   get typesDemandes(): TypeDemande[] { return this.types.filter(t => t.famille !== 'absence'); }
-  get typesAbsences(): TypeDemande[] { return this.types.filter(t => t.famille === 'absence'); }
+  get typesAbsences(): TypeDemande[] {
+    return this.types.filter(t => t.famille === 'absence' && (!this.categoriesDemandables || this.categoriesDemandables.has(t.id!)));
+  }
+
+  /** Saisie initiale d'une régularisation : dates du constat et lien vers lui */
+  private saisieRegularisation(): Record<string, any> {
+    const r = this.regularisation;
+    return r ? { regularise: r.id, debut: r.debut, fin: r.fin } : {};
+  }
+  abandonnerRegularisation(): void {
+    this.regularisation = null;
+    delete this.absence['regularise'];
+  }
   get piecesPlusTard() { return (this.type?.exigences ?? []).filter(e => e.moment !== 'soumission'); }
 
   momentPiece(e: { moment: string; etape_code?: string }): string {

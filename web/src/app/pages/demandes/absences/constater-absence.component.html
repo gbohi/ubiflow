@@ -1,0 +1,48 @@
+<div class="lst">
+  <app-page-entete titre="Constater une absence" icone="ri-user-unfollow-line"
+                   [fil]="[{label: 'Mes absences', lien: '/absences'}]"
+                   sousTitre="Absence d'un collaborateur non couverte par une demande" />
+
+  <div class="card" style="max-width: 900px">
+    <div class="card-body">
+      @if (chargement) { <div class="text-center p-4"><span class="spinner-border text-primary"></span></div> }
+      @else if (!salaries.length || !types.length) {
+        <div class="alert alert-info mb-0">
+          @if (!salaries.length) { Aucun collaborateur dont vous pouvez constater l'absence. }
+          @else { Aucun type d'absence « constatée » n'est actif : voir Paramètres › Absences. }
+        </div>
+      } @else {
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label" for="cst-sal">Collaborateur <span class="text-danger">*</span></label>
+            <select id="cst-sal" class="form-select" [(ngModel)]="salarie">
+              <option [ngValue]="null">— Choisir —</option>
+              @for (s of salaries; track s.id) { <option [ngValue]="s.id">{{ s.nom }} ({{ s.matricule }})</option> }
+            </select>
+          </div>
+          @if (categories.length > 1) {
+            <div class="col-md-6">
+              <label class="form-label" for="cst-cat">Catégorie</label>
+              <select id="cst-cat" class="form-select" [(ngModel)]="categorie">
+                @for (c of categories; track c.id) { <option [ngValue]="c.id">{{ c.libelle }}</option> }
+              </select>
+            </div>
+          }
+        </div>
+        @if (categorie) {
+          <app-absence-form [absence]="absence" [categorie]="categorie" [demandeur]="salarie" [erreurs]="erreurs" modeSaisie="constat" />
+        }
+        @if (message) { <div class="alert alert-danger mt-3 mb-0">{{ message }}</div> }
+        <div class="alert alert-light border small mt-3 mb-0">
+          <i class="ri-information-line"></i> Le collaborateur est notifié du constat. Si le type le permet, il peut le régulariser
+          par une demande d'absence justifiée dans le délai paramétré : le constat est alors annulé.
+        </div>
+        <div class="d-flex justify-content-end gap-2 mt-3">
+          <a routerLink="/absences" class="btn btn-light">Annuler</a>
+          <button type="button" class="btn btn-danger" [disabled]="envoi" (click)="envoyer()" data-test="constater">
+            @if (envoi) { <span class="spinner-border spinner-border-sm me-1"></span> } Constater et transmettre</button>
+        </div>
+      }
+    </div>
+  </div>
+</div>
