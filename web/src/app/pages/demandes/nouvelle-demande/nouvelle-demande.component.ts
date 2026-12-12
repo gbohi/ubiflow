@@ -12,6 +12,7 @@ import { DemandesService, ExigencePiece, TypeDemande, TypePiece, iconeType, tein
 import { messageErreur } from 'src/app/core/services/organisation/organisation.service';
 import { ContenuDemande } from '../champs-demande/champs-demande.component';
 import { TokenStorageService } from 'src/app/core/services/token-storage.service';
+import { TypeAbsence } from 'src/app/core/services/absences/absences.service';
 
 @Component({
   selector: 'app-nouvelle-demande',
@@ -30,6 +31,8 @@ export class NouvelleDemandeComponent implements OnInit {
   type: TypeDemande | null = null;
   contenu: ContenuDemande = { objet: '', montant_demande: null, devise: 'XOF', donnees: {} };
   mission: Record<string, any> = {};
+  absence: Record<string, any> = {};
+  typeAbsence: TypeAbsence | null = null;
   /** Demande à laquelle rattacher la nouvelle (frais complémentaires, annulation) */
   parents: any[] = [];
   parent: number | null = null;
@@ -92,6 +95,8 @@ export class NouvelleDemandeComponent implements OnInit {
     this.contenu = { objet: '', montant_demande: null, devise: 'XOF', donnees: {} };
     this.objetAuto = '';
     this.mission = {};
+    this.absence = {};
+    this.typeAbsence = null;
     this.parents = [];
     this.parent = null;
     if (this.avecParent) {
@@ -125,7 +130,45 @@ export class NouvelleDemandeComponent implements OnInit {
     this.contenu.objet = this.objetAuto;
   }
 
-  get piecesSoumission() { return (this.type?.exigences ?? []).filter(e => e.moment === 'soumission'); }
+  get piecesSoumission(): ExigencePiece[] {
+    const exigees = (this.type?.exigences ?? []).filter(e => e.moment === 'soumission');
+    const p = this.pieceAbsence;
+    return p && !exigees.some(e => e.type_piece === p.type_piece) ? [...exigees, p] : exigees;
+  }
+
+  /** Justificatif à joindre à la demande, selon les règles du type d'absence choisi */
+  private _pieceAbsence?: { cle: string; v: ExigencePiece | null };
+  get pieceAbsence(): ExigencePiece | null {
+    const t = this.typeAbsence;
+    const cle = t ? `${t.id}|${t.justificatif}|${t.moment_justificatif}|${t.type_piece}` : '';
+    if (this._pieceAbsence?.cle !== cle) {
+      this._pieceAbsence = { cle, v: t && t.justificatif !== 'aucun' && t.moment_justificatif === 'avant' && t.type_piece
+        ? { id: -1, type_demande: this.type!.id!, type_piece: t.type_piece, type_piece_libelle: t.type_piece_libelle,
+            moment: 'soumission', etape_code: '', obligatoire: t.justificatif === 'obligatoire' } : null };
+    }
+    return this._pieceAbsence.v;
+  }
+
+  get estAbsence(): boolean { return this.type?.famille === 'absence'; }
+  /** Bénéficiaire unique d'une demande pour autrui : ses règles et son solde dans l'aperçu */
+  get demandeurAbsence(): number | null { return this.pourAutrui && this.beneficiaires.length === 1 ? this.beneficiaires[0] : null; }
+
+  /** L'objet suit le type d'absence tant qu'il n'a pas été modifié (catégorie seule si le type est confidentiel) */
+  changerTypeAbsence(t: TypeAbsence | null): void {
+    this.typeAbsence = t;
+    if (this.contenu.objet && this.contenu.objet !== this.objetAuto) return;
+    this.objetAuto = t ? (t.confidentiel ? this.type?.libelle ?? '' : t.libelle) : '';
+    this.contenu.objet = this.objetAuto;
+  }
+
+  /** Données propres à la famille du type (mission, absence) */
+  private get specifiques(): Record<string, any> {
+    return this.estMission ? { mission: this.mission } : this.estAbsence ? { absence: this.absence } : {};
+  }
+
+  /** Cartes du choix du type : demandes, puis catégories d'absence */
+  get typesDemandes(): TypeDemande[] { return this.types.filter(t => t.famille !== 'absence'); }
+  get typesAbsences(): TypeDemande[] { return this.types.filter(t => t.famille === 'absence'); }
   get piecesPlusTard() { return (this.type?.exigences ?? []).filter(e => e.moment !== 'soumission'); }
 
   momentPiece(e: { moment: string; etape_code?: string }): string {
@@ -201,7 +244,7 @@ export class NouvelleDemandeComponent implements OnInit {
     const avecPieces = this.pieces.length > 0;
     this.service.creerPourAutrui({
       type_demande: this.type.id!, objet: this.contenu.objet, montant_demande: this.contenu.montant_demande,
-      donnees: this.contenu.donnees, ...(this.estMission ? { mission: this.mission } : {}),
+      donnees: this.contenu.donnees, ...this.specifiques,
       beneficiaires: this.beneficiaires, porteur_frais: this.groupe && this.estMission ? this.porteurFrais : null,
       soumettre: soumettre && !avecPieces,
     }).subscribe({
@@ -250,7 +293,7 @@ export class NouvelleDemandeComponent implements OnInit {
     this.enCours = true;
     this.erreurs = null;
     this.service.creer({ type_demande: this.type.id!, objet: this.contenu.objet, montant_demande: this.contenu.montant_demande,
-                         donnees: this.contenu.donnees, ...(this.estMission ? { mission: this.mission } : {}),
+                         donnees: this.contenu.donnees, ...this.specifiques,
                          ...(this.avecParent ? { demande_parent: this.parent } : {}) }).subscribe({
       next: async d => {
         const echec = this.pieces.length ? await this.joindre(d.id) : null;

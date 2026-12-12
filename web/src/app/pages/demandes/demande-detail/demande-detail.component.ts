@@ -59,6 +59,8 @@ export class DemandeDetailComponent implements OnInit {
   contenu: ContenuDemande = { objet: '', montant_demande: null, devise: '', donnees: {} };
   /** Saisie d'une mission (copie de travail de `demande.mission`) */
   mission: Record<string, any> = {};
+  /** Saisie d'une absence (copie de travail de `demande.absence`) */
+  absence: Record<string, any> = {};
   erreurs: any = null;
   historique: Action[] = [];
   typesPieces: TypePiece[] = [];
@@ -99,6 +101,7 @@ export class DemandeDetailComponent implements OnInit {
         this.contenu = { objet: d.objet, montant_demande: d.montant_demande ? Number(d.montant_demande) : null,
                          devise: d.devise, donnees: { ...(d.donnees ?? {}) } };
         this.mission = JSON.parse(JSON.stringify(d.mission ?? {}));
+        this.absence = JSON.parse(JSON.stringify(d.absence ?? {}));
         this.tache = d.mes_taches?.[0] ?? null;
         this.montantApprouve = d.montant_approuve ?? d.montant_demande;
         this.corrections = { objet: d.objet, montant_demande: null, devise: d.devise, donnees: { ...(d.donnees ?? {}) } };
@@ -110,6 +113,8 @@ export class DemandeDetailComponent implements OnInit {
   }
 
   get estMission(): boolean { return this.demande?.type_famille === 'mission'; }
+  get estAbsence(): boolean { return this.demande?.type_famille === 'absence'; }
+  nombre(v: any): string { return v === null || v === undefined || v === '' ? '' : String(Number(v)).replace('.', ','); }
   get typeMission(): 'locale' | 'hors_pays' { return this.demande?.type_parametres?.['type_mission'] ?? 'locale'; }
   get editable(): boolean { return !!this.demande?.actions?.modifier; }
   get cycleCourant(): CycleCircuit | null { return this.demande?.circuit?.at(-1) ?? null; }
@@ -129,7 +134,7 @@ export class DemandeDetailComponent implements OnInit {
   private enregistrer$() {
     return this.service.modifier(this.demande!.id, {
       objet: this.contenu.objet, montant_demande: this.contenu.montant_demande, donnees: this.contenu.donnees,
-      ...(this.estMission ? { mission: this.mission } : {}),
+      ...(this.estMission ? { mission: this.mission } : {}), ...(this.estAbsence ? { absence: this.absence } : {}),
     });
   }
 

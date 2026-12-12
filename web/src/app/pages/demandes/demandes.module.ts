@@ -13,6 +13,7 @@ import { DemandeDetailComponent } from './demande-detail/demande-detail.componen
 import { AValiderComponent } from './a-valider/a-valider.component';
 import { DelegationsComponent } from './delegations/delegations.component';
 import { MissionFormComponent } from './mission-form/mission-form.component';
+import { AbsenceFormComponent } from './absence-form/absence-form.component';
 import { RecapMissionComponent } from './recap-mission/recap-mission.component';
 import { PaiementModalComponent } from './paiement-modal/paiement-modal.component';
 import { APayerComponent } from './a-payer/a-payer.component';
@@ -24,7 +25,7 @@ import { PreferencesComponent } from './preferences/preferences.component';
 @NgModule({
   declarations: [
     ChampsDemandeComponent, MesDemandesComponent, NouvelleDemandeComponent, DemandeDetailComponent,
-    AValiderComponent, DelegationsComponent, MissionFormComponent, RecapMissionComponent,
+    AValiderComponent, DelegationsComponent, MissionFormComponent, AbsenceFormComponent, RecapMissionComponent,
     PaiementModalComponent, APayerComponent, ReversementsComponent, ClotureMissionComponent, CloturesComponent, PreferencesComponent,
   ],
   imports: [CommonModule, FormsModule, SharedModule, ModalModule.forRoot(), NgSelectModule, DemandesRoutingModule],

@@ -1,7 +1,7 @@
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 import { RoleGuard } from 'src/app/core/guards/role.guard';
-import { ADMINS, GESTIONNAIRES } from 'src/app/core/helpers/roles';
+import { ADMINS, GESTIONNAIRES, ROLES_RH } from 'src/app/core/helpers/roles';
 
 import { AccueilParametresComponent } from './accueil-parametres/accueil-parametres.component';
 import { AgenceComponent } from './agence/agence.component';
@@ -25,6 +25,7 @@ import { TransportFraisComponent } from './transport-frais/transport-frais.compo
 import { SocieteComponent } from './societe/societe.component';
 import { CalendrierComponent } from './calendrier/calendrier.component';
 import { PerimetresComponent } from './perimetres/perimetres.component';
+import { AbsencesParametresComponent } from './absences/absences-parametres.component';
 
 const ADMIN_WORKFLOW = ['super_admin', 'admin', 'admin_workflow'];
 const FINANCES = ['super_admin', 'admin', 'admin_finances', 'comptable', 'controleur'];
@@ -62,6 +63,8 @@ const routes: Routes = [
     title: 'Lieux et distances | UbiFlow' },
   { path: 'transport-frais', component: TransportFraisComponent, canActivate: [RoleGuard], data: { roles: FINANCES },
     title: 'Transport et frais | UbiFlow' },
+  { path: 'absences', component: AbsencesParametresComponent, canActivate: [RoleGuard], data: { roles: ROLES_RH },
+    title: 'Absences | UbiFlow' },
   { path: 'perimetres', component: PerimetresComponent, canActivate: [RoleGuard], data: { roles: ADMINS },
     title: 'Périmètres de consultation | UbiFlow' },
   { path: 'calendrier', component: CalendrierComponent, canActivate: [RoleGuard], data: { roles: ADMINS },

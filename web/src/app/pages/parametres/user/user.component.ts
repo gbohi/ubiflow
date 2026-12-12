@@ -221,6 +221,8 @@ export class UserComponent implements OnInit, AfterViewInit, OnDestroy {
       prenom:          ['', [Validators.required]],
       contact:         [''],
       poste_telephone: [''],
+      sexe:            [''],
+      date_embauche:   [''],
       statut:          ['', [Validators.required]],
       password:        ['', [passwordStrengthValidator]],
       password2:       [''],
@@ -649,7 +651,7 @@ getDerniereCategorie(user: any): any | null {
     const editData = this.users.find(u => u.id === id);
     if (!editData) return;
     this.currentUserId = id; this._resetAllLignes(); this.submitted = false;
-    this.userForm.patchValue({ ...editData, password: '', password2: '', groups: (editData.groups || []).map(Number) });
+    this.userForm.patchValue({ ...editData, sexe: editData.sexe || '', date_embauche: editData.date_embauche || '', password: '', password2: '', groups: (editData.groups || []).map(Number) });
     this._motDePasseObligatoire(false);
     this.etape = 'identite';
     this._chargerHistorique(editData);
@@ -733,6 +735,8 @@ getDerniereCategorie(user: any): any | null {
     formValue.email = formValue.email || '';
     formValue.contact = formValue.contact || '';
     formValue.poste_telephone = formValue.poste_telephone || '';
+    formValue.sexe = formValue.sexe || '';
+    formValue.date_embauche = formValue.date_embauche || null;
     const creation = !formValue.id;
     if (creation) delete formValue.id;
 

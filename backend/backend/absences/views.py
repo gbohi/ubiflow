@@ -18,7 +18,7 @@ from demandes.services import peut_voir
 from demandes.views import _JournalMixin
 from workflow.erreurs import ErreurMetier, Interdit
 
-from . import compteurs, regles
+from . import calendrier, compteurs, regles
 from .acces import est_rh, peut_parametrer
 from .models import CompteurAbsence, ParametresAbsence, TypeAbsence
 from .serializers import (CategorieAbsenceSerializer, CompteurAbsenceSerializer, ParametresAbsenceSerializer,
@@ -83,6 +83,25 @@ class ParametresAbsenceView(APIView):
         s.save()
         journaliser(request.user, 'parametrage.modification', obj, avant=avant, apres=s.data, request=request)
         return Response(s.data)
+
+
+class ReferentielAbsenceView(APIView):
+    """Listes de choix des écrans (libellés tenus côté serveur, jamais dupliqués dans les clients)."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from .models import UNITES, MouvementCompteur
+        liste = lambda choix: [{'code': c, 'libelle': l} for c, l in choix]
+        T, C = TypeAbsence, CompteurAbsence
+        return Response({
+            'unites': liste(UNITES), 'modes_duree': liste(T.MODES_DUREE), 'remunerations': liste(T.REMUNERATIONS),
+            'publics': liste(T.PUBLICS), 'justificatifs': liste(T.JUSTIFICATIFS), 'moments': liste(T.MOMENTS),
+            'saisies': liste(T.SAISIES), 'modes_compteur': liste(C.MODES), 'periodes': liste(C.PERIODES),
+            'natures_mouvement': liste(MouvementCompteur.NATURES),
+            'moments_debut': liste(calendrier.MOMENTS_DEBUT.items()),
+            'moments_fin': liste(calendrier.MOMENTS_FIN.items()),
+            'est_rh': est_rh(request.user), 'peut_parametrer': peut_parametrer(request.user),
+        })
 
 
 class CalculerAbsenceView(APIView):

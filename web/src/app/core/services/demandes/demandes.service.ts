@@ -72,7 +72,7 @@ export interface Demande {
   commentaires?: { id: number; auteur_nom: string; texte: string; creee_le: string }[];
   circuit?: CycleCircuit[]; mes_taches?: MaTache[]; origine_copie?: number | null; origine_copie_reference?: string | null;
   motif_annulation?: string; annulee_le?: string | null;
-  type_famille?: string; type_parametres?: Record<string, any>; mission?: any; calcul?: any;
+  type_famille?: string; type_parametres?: Record<string, any>; mission?: any; absence?: any; calcul?: any;
   demande_parent?: number | null; demande_parent_reference?: string | null; demande_parent_type?: string | null;
   cloturee_le?: string | null; paiement_fractionne?: boolean; montant_reverse?: string;
   reglements?: any[]; reversements?: any[];
@@ -198,7 +198,7 @@ export class DemandesService {
           demande_parent?: number | null }) {
     return this.http.post<Demande>(`${this.api}/demandes/`, d, detaille());
   }
-  modifier(id: number, d: { objet?: string; montant_demande?: any; donnees?: any; mission?: any }) {
+  modifier(id: number, d: { objet?: string; montant_demande?: any; donnees?: any; mission?: any; absence?: any }) {
     return this.http.patch<Demande>(`${this.api}/demandes/${id}/`, d, detaille());
   }
   supprimer(id: number) { return this.http.delete(`${this.api}/demandes/${id}/`); }
@@ -210,7 +210,7 @@ export class DemandesService {
       `${this.api}/demandes/beneficiaires/`);
   }
   /** Une demande par collaborateur (groupe si plusieurs) ; soumises si demandé */
-  creerPourAutrui(d: { type_demande: number; objet: string; montant_demande: any; donnees: any; mission?: any;
+  creerPourAutrui(d: { type_demande: number; objet: string; montant_demande: any; donnees: any; mission?: any; absence?: any;
                        beneficiaires: number[]; porteur_frais?: number | null; soumettre: boolean }) {
     return this.http.post<{ groupe: string; demandes: { id: number; reference: string | null; statut: string; demandeur_nom: string;
                                                          porte_frais_communs: boolean; erreur: any }[] }>(

@@ -31,7 +31,9 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
   Future<void> _charger() async {
     try {
       final t = await demandesService.types();
-      t.sort((a, b) => ((a['ordre'] as int?) ?? 0).compareTo((b['ordre'] as int?) ?? 0));
+      // Demandes d'abord, puis les catégories d'absence
+      int rang(Map x) => x['famille'] == 'absence' ? 1 : 0;
+      t.sort((a, b) => rang(a) != rang(b) ? rang(a) - rang(b) : ((a['ordre'] as int?) ?? 0).compareTo((b['ordre'] as int?) ?? 0));
       if (!mounted) return;
       final choisi = t.where((x) => x['code'] == widget.codeType).firstOrNull;
       if (choisi != null) {

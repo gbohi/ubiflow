@@ -17,6 +17,7 @@ import '../../core/widgets/common_widgets.dart';
 import '../../shared/theme/app_theme.dart';
 import 'demande_detail_screen.dart';
 import 'fichiers.dart';
+import 'absence_saisie.dart';
 import 'mission_saisie.dart';
 
 /// Erreurs champ par champ renvoyées par l'API (400), ou null.
@@ -42,6 +43,8 @@ class _DemandeFormScreenState extends State<DemandeFormScreen> {
   final _montant = TextEditingController();
   late final Map<String, dynamic> _donnees;
   late final Map<String, dynamic> _mission;
+  late final Map<String, dynamic> _absence;
+  Map<String, dynamic>? _typeAbsence;
   List<Map<String, dynamic>> _parents = [];
   int? _parent;
   List<Map<String, dynamic>> _collaborateurs = [];
@@ -53,11 +56,21 @@ class _DemandeFormScreenState extends State<DemandeFormScreen> {
 
   Map<String, dynamic> get t => widget.type;
   bool get _estMission => t['famille'] == 'mission';
+  bool get _estAbsence => t['famille'] == 'absence';
   bool get _avecParent => (t['parametres'] as Map?)?['parent'] != null;
-  bool get _avecMontant => t['avec_montant'] == true && !_estMission;
+  bool get _avecMontant => t['avec_montant'] == true && !_estMission && !_estAbsence;
   String get _typeMission => (t['parametres'] as Map?)?['type_mission'] as String? ?? 'locale';
-  List<Map> get _exigencesSoumission =>
-      List<Map>.from(t['exigences'] as List? ?? []).where((e) => e['moment'] == 'soumission').toList();
+  List<Map> get _exigencesSoumission {
+    final exigees = List<Map>.from(t['exigences'] as List? ?? []).where((e) => e['moment'] == 'soumission').toList();
+    // Justificatif à joindre à la demande, selon les règles du type d'absence choisi
+    final ta = _typeAbsence;
+    if (ta != null && ta['justificatif'] != 'aucun' && ta['moment_justificatif'] == 'avant' && ta['type_piece'] != null &&
+        !exigees.any((e) => e['type_piece'] == ta['type_piece'])) {
+      exigees.add({'type_piece': ta['type_piece'], 'type_piece_libelle': ta['type_piece_libelle'],
+                   'obligatoire': ta['justificatif'] == 'obligatoire', 'moment': 'soumission'});
+    }
+    return exigees;
+  }
   List<Map> get _piecesManquantes => _exigencesSoumission
       .where((e) => e['obligatoire'] == true && !_pieces.any((p) => p.type == e['type_piece']))
       .toList();
@@ -70,7 +83,8 @@ class _DemandeFormScreenState extends State<DemandeFormScreen> {
     _erreurs = Map<String, dynamic>.from(widget.erreurs);
     _objet.text = d?['objet'] as String? ?? '';
     _montant.text = d?['montant_demande'] == null ? '' : '${num.tryParse('${d!['montant_demande']}') ?? ''}';
-    _donnees = Map<String, dynamic>.from(d?['donnees'] as Map? ?? {})..remove('mission');
+    _donnees = Map<String, dynamic>.from(d?['donnees'] as Map? ?? {})..remove('mission')..remove('absence');
+    _absence = Map<String, dynamic>.from(d?['absence'] as Map? ?? {});
     _mission = Map<String, dynamic>.from(d?['mission'] as Map? ?? {});
     _mission['frais'] = [for (final f in List.from(_mission['frais'] as List? ?? [])) Map<String, dynamic>.from(f as Map)];
     _parent = d?['demande_parent'] as int?;
@@ -126,6 +140,16 @@ class _DemandeFormScreenState extends State<DemandeFormScreen> {
     _objet.text = _objetAuto;
   }
 
+  /// L'objet suit le type d'absence tant qu'il n'a pas été modifié (catégorie seule si le type est confidentiel)
+  void _changerTypeAbsence(Map<String, dynamic>? ta) {
+    setState(() {
+      _typeAbsence = ta;
+      if (_objet.text.isNotEmpty && _objet.text != _objetAuto) return;
+      _objetAuto = ta == null ? '' : (ta['confidentiel'] == true ? '${t['libelle']}' : '${ta['libelle']}');
+      _objet.text = _objetAuto;
+    });
+  }
+
   String? _erreur(String cle, [Map? source]) {
     final donnees = source == null ? _erreurs['donnees'] as Map? : null;
     final e = (source ?? _erreurs)[cle] ?? donnees?[cle];
@@ -138,6 +162,7 @@ class _DemandeFormScreenState extends State<DemandeFormScreen> {
         if (_avecMontant) 'montant_demande': num.tryParse(_montant.text.replaceAll(' ', '').replaceAll(',', '.')),
         'donnees': _donnees,
         if (_estMission) 'mission': _mission,
+        if (_estAbsence) 'absence': _absence,
       };
 
   Future<void> _choisirPiece(int? type) async {
@@ -331,6 +356,19 @@ class _DemandeFormScreenState extends State<DemandeFormScreen> {
                 demandeId: widget.demande?['id'] as int?,
                 erreurs: Map.from(_erreurs['mission'] as Map? ?? {}),
               ),
+            ],
+            if (_estAbsence) ...[
+              const LibelleSection('Absence'),
+              AbsenceSaisie(
+                absence: _absence,
+                categorie: t['id'] as int,
+                demandeId: widget.demande?['id'] as int?,
+                erreurs: _erreurs['absence'] is Map ? Map.from(_erreurs['absence'] as Map) : const {},
+                onType: _changerTypeAbsence,
+              ),
+              if (_erreurs['absence'] is List)
+                BandeauInfo(icone: Icons.error_outline_rounded, ton: TonPastille.rouge,
+                    texte: (_erreurs['absence'] as List).join('\n')),
             ],
             if (!modification) ..._blocPieces(),
             if (_erreurs['circuit'] != null || _erreurs['pieces'] != null) ...[

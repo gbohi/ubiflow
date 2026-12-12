@@ -9,6 +9,8 @@ export type Role = 'super_admin' | 'admin' | 'gestionnaire' | 'employe';
 export const ADMINS: Role[] = ['super_admin', 'admin'];
 export const GESTIONNAIRES: Role[] = ['super_admin', 'admin', 'gestionnaire'];
 export const EMPLOYES: Role[] = ['employe'];
+/** Paramétrage des absences : administrateurs et gestionnaires RH (même règle que le serveur) */
+export const ROLES_RH = ['super_admin', 'admin', 'gestionnaire_rh'];
 
 /** Libellés français des rôles (affichés à la place des codes) */
 export const LIBELLES_ROLES: Record<string, string> = {
@@ -21,13 +23,14 @@ export const LIBELLES_ROLES: Record<string, string> = {
   comptable:    'Comptable',
   direction:    'Direction',
   controleur:   'Contrôleur',
+  gestionnaire_rh: 'Gestionnaire RH',
 };
 
 /** Statistiques : direction, contrôle, finances, comptabilité et administrateurs (même règle que le serveur) */
 export const ROLES_STATISTIQUES = ['super_admin', 'admin', 'direction', 'controleur', 'admin_finances', 'comptable'];
 
 /** Rôle à afficher sous le nom de l'utilisateur : le plus élevé qu'il détient */
-const ORDRE_ROLES = ['super_admin', 'admin', 'admin_finances', 'admin_workflow', 'direction', 'controleur', 'comptable', 'gestionnaire', 'employe'];
+const ORDRE_ROLES = ['super_admin', 'admin', 'admin_finances', 'admin_workflow', 'direction', 'controleur', 'comptable', 'gestionnaire_rh', 'gestionnaire', 'employe'];
 export function rolePrincipal(user: any): string {
   const roles = rolesUtilisateur(user);
   const r = ORDRE_ROLES.find(x => roles.includes(x)) ?? roles[0];

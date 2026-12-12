@@ -8,6 +8,7 @@ import '../../core/api/api_client.dart';
 import '../../core/services/demandes_service.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../shared/theme/app_theme.dart';
+import 'absence_saisie.dart';
 import 'cloture_screen.dart';
 import 'commun.dart';
 import '../../core/widgets/remix.dart';
@@ -128,7 +129,10 @@ class _DemandeDetailScreenState extends State<DemandeDetailScreen> {
     final devise = d['devise'] as String? ?? '';
     return ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 32), children: [
       Row(children: [PastilleDemande(d['statut'] as String), const Spacer(),
-        Text(montant(d['montant_demande'], devise), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))]),
+        Text(d['absence'] is Map
+            ? '${nombreAbsence((d['absence'] as Map)['duree'])} ${'${(d['absence'] as Map)['unite_libelle'] ?? 'jour'}'.toLowerCase()}(s)'
+            : montant(d['montant_demande'], devise),
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))]),
       const SizedBox(height: 12),
 
       if (taches.isNotEmpty) _panneauDecision(taches.first),
@@ -145,6 +149,11 @@ class _DemandeDetailScreenState extends State<DemandeDetailScreen> {
       if (d['mission'] is Map) ...[
         const LibelleSection('Mission'),
         CarteListe(lignes: [for (final (l, v) in resumeMission(d['mission'] as Map)) _ligne(l, v)]),
+        const SizedBox(height: 12),
+      ],
+      if (d['absence'] is Map) ...[
+        const LibelleSection('Absence'),
+        CarteListe(lignes: [for (final (l, v) in resumeAbsence(d['absence'] as Map, d['calcul'] as Map?)) _ligne(l, v)]),
         const SizedBox(height: 12),
       ],
       if (d['cloture'] is Map) ...[
@@ -196,7 +205,7 @@ class _DemandeDetailScreenState extends State<DemandeDetailScreen> {
         CarteListe(lignes: [_ligne('Rattachée à', '${d['demande_parent_reference']} (${d['demande_parent_type']})')]),
         const SizedBox(height: 12),
       ],
-      if (d['calcul'] is Map) ...[
+      if (d['calcul'] is Map && d['type_famille'] != 'absence') ...[
         const LibelleSection('Récapitulatif des frais'),
         CarteListe(lignes: [
           for (final (rubrique, detail, valeur) in lignesRecap(d['calcul'] as Map))

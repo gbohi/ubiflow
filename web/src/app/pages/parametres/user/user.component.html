@@ -313,6 +313,16 @@
               <input type="text" class="form-control" formControlName="poste_telephone" placeholder="Poste tél.">
             </div>
             <div class="col-md-4">
+              <label class="form-label" for="u-sexe">Sexe <small class="text-muted">(règles des absences)</small></label>
+              <select id="u-sexe" class="form-select" formControlName="sexe">
+                <option value="">—</option><option value="F">Féminin</option><option value="M">Masculin</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="u-embauche">Date d'embauche <small class="text-muted">(ancienneté, congés)</small></label>
+              <input id="u-embauche" type="date" class="form-control" formControlName="date_embauche">
+            </div>
+            <div class="col-md-4">
               <label class="form-label">Statut <span class="text-danger">*</span></label>
               <select class="form-select" formControlName="statut">
                 <option value="">Sélectionner</option>
@@ -635,6 +645,8 @@
           <div class="col-md-4"><label class="form-label fw-medium">Email :</label><p>{{selectedUser?.email}}</p></div>
           <div class="col-md-4"><label class="form-label fw-medium">Contact :</label><p>{{selectedUser?.contact||'—'}}</p></div>
           <div class="col-md-4"><label class="form-label fw-medium">Poste tél. :</label><p>{{selectedUser?.poste_telephone||'—'}}</p></div>
+          <div class="col-md-4"><label class="form-label fw-medium">Sexe :</label><p>{{ selectedUser?.sexe === 'F' ? 'Féminin' : selectedUser?.sexe === 'M' ? 'Masculin' : '—' }}</p></div>
+          <div class="col-md-4"><label class="form-label fw-medium">Date d'embauche :</label><p>{{ selectedUser?.date_embauche ? (selectedUser.date_embauche | date:'dd/MM/yyyy') : '—' }}</p></div>
           <div class="col-md-2"><label class="form-label fw-medium">Statut :</label><p><span class="badge bg-info-subtle text-info">{{getStatutLibelle(selectedUser?.statut)}}</span></p></div>
           <div class="col-md-2"><label class="form-label fw-medium">État :</label><p>@if(selectedUser?.is_active){<span class="badge bg-success-subtle text-success">Actif</span>}@else{<span class="badge bg-danger-subtle text-danger">Inactif</span>}</p></div>
           <div class="col-12"><label class="form-label fw-medium">Rôle(s) :</label><p class="mb-0">@if(selectedUser?.groups&&selectedUser.groups.length>0){@for(gid of selectedUser.groups;track gid){<span class="badge bg-secondary-subtle text-secondary me-1"><i class="ri-shield-check-line me-1"></i>{{getGroupeName(gid)}}</span>}}@else{<span class="text-muted small">Aucun</span>}</p></div>

@@ -1099,6 +1099,55 @@ barèmes, trésorerie, reporting avancé.
 
 ---
 
+## 16 bis. Absences
+
+Famille `absence` du socle des demandes (extension `absences/extension.py`).
+Tout est paramétrable dans **Paramètres › Absences** (administrateurs et rôle
+« Gestionnaire RH ») ; aucun libellé, durée ou délai n'est codé.
+
+**Trois niveaux de paramétrage**
+
+| Niveau | Objet | Contenu |
+|---|---|---|
+| Catégorie | `TypeDemande` famille `absence` (ABS01 à ABS10 livrées) | Libellé, icône, couleur, **circuit de validation propre** (Paramètres › Circuits) |
+| Type | `TypeAbsence` (40 types livrés, à valider par les RH) | Durée libre / plafonnée / fixe par événement, unité (jour ouvrable, ouvré, calendaire), demi-journée, compteur décompté, rémunération (maintenue, partielle avec %, sans solde), ancienneté minimale, public (tous, F, M), justificatif (aucun, facultatif, obligatoire ; pièce attendue ; à la demande ou au retour avec délai), prévenance, déclaration a posteriori et son délai, validation N+1 et RH, confidentialité, saisie (demandée ou constatée, régularisation et son délai) |
+| Compteur | `CompteurAbsence` + `MajorationCompteur` | Dotation par période ou acquisition par mois de présence, droit, unité, période (civile, mois de début, anniversaire d'embauche), ancienneté minimale, report (plafonné ou non), solde négatif, date de début, majorations d'ancienneté |
+
+Paramètres généraux (`ParametresAbsence`) : jours ouvrables (lundi-samedi
+livrés), jours ouvrés, demi-journées autorisées, responsabilités « RH »
+(étape RH et accès aux absences confidentielles), constat par le N+1 et/ou
+par des responsabilités.
+
+**Circuit livré par catégorie** : étape N+1 si `absence.validation_hierarchique = oui`
+(sautée si introuvable), puis étape RH (responsabilité `GESTIONNAIRE_RH`) si
+`absence.validation_rh = oui`. Ces deux champs, `absence.type`,
+`absence.duree` et `absence.remuneration` sont disponibles dans les conditions.
+
+**Durée** : calculée par le serveur (`calendrier.py`) selon l'unité du type,
+les jours paramétrés et les jours fériés (sauf jour calendaire) ; pour une
+durée fixe, la fin se déduit du début. `/absences/calculer/` renvoie pendant
+la saisie la durée, les erreurs, les signalements et le solde.
+
+**Contrôles à la soumission** (`regles.py`) : public, ancienneté (date
+d'embauche), prévenance ou délai a posteriori, justificatif « à la demande »,
+chevauchement avec une autre absence (bloquant) ou une mission (signalé),
+solde disponible (bloquant, ou signalé si le solde négatif est autorisé).
+
+**Compteurs** (`compteurs.py`) : le solde d'une période est la somme de ses
+mouvements (`MouvementCompteur`). Dotations, acquisitions mensuelles,
+majorations, reports et expirations sont générés à la demande, une seule
+fois (clé unique). Les jours en validation sont réservés ; l'approbation
+décompte, l'annulation après approbation recrédite.
+
+**Confidentialité** : pour un type confidentiel, seuls le salarié,
+l'initiateur et les RH voient le type précis, le motif, les pièces, les
+versions et le détail de l'historique ; les autres voient la catégorie et
+les dates.
+
+**Fiche salarié** : sexe et date d'embauche (saisie ou import Excel).
+
+---
+
 ## 17. Découpage en lots
 
 | Lot | Contenu | Critères de fin |
@@ -1110,6 +1159,7 @@ barèmes, trésorerie, reporting avancé.
 | **5. Clôture** ✅ | Modes A et B, rapport, pièces de clôture, dépenses réelles, reversement, contrôle de clôture | Une mission va de la création à la clôture avec reversement |
 | **6. Pilotage et canaux** ✅ | Tableaux de bord par profil, exports Excel/PDF, PDF ordre de mission avec QR code, push Firebase, e-mail SMTP, rappels, escalades, jours fériés | Indicateurs vérifiés sur un jeu de données de test |
 | **7. Mobile** ✅ | Périmètre du §16 | Parcours demandeur et valideur complets sur Android et iOS |
+| **8. Absences** (en cours) | A ✅ référentiel et paramétrage ; B ✅ demande web et mobile ; C compteurs (soldes, ajustements, reprise) ; D constats, régularisation, calendrier d'équipe, export paie, statistiques | §16 bis |
 
 Chaque lot livre l'API, les écrans web correspondants et les tests ; le
 mobile suit dès le lot 2 pour la consultation et la validation.

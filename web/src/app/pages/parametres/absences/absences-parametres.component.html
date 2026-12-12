@@ -1,0 +1,356 @@
+<div class="lst">
+  <app-page-entete titre="Absences" icone="ri-calendar-event-line"
+                   [fil]="[{label: 'Paramètres', lien: '/parametres/accueil'}, {label: 'Ressources humaines'}]"
+                   sousTitre="Catégories et circuits, types d'absence et leurs règles, compteurs, paramètres généraux">
+    @if (onglet !== 'general') {
+      <app-export-liste [titre]="titreExport" [lignes]="lignesExport" [colonnes]="colonnesExport"></app-export-liste>
+      @if (ecriture) {
+        <button type="button" class="btn-ubi vert" (click)="nouveau()"><i class="ri-add-line"></i>
+          <span class="pe-lib">{{ onglet === 'categories' ? 'Nouvelle catégorie' : onglet === 'types' ? 'Nouveau type' : 'Nouveau compteur' }}</span></button>
+      }
+    }
+  </app-page-entete>
+
+  <ul class="nav nav-pills gap-1 mb-3">
+    <li class="nav-item"><button type="button" class="nav-link" [class.active]="onglet === 'categories'" (click)="onglet = 'categories'"><i class="ri-folders-line me-1"></i>Catégories</button></li>
+    <li class="nav-item"><button type="button" class="nav-link" [class.active]="onglet === 'types'" (click)="onglet = 'types'"><i class="ri-list-settings-line me-1"></i>Types d'absence</button></li>
+    <li class="nav-item"><button type="button" class="nav-link" [class.active]="onglet === 'compteurs'" (click)="onglet = 'compteurs'"><i class="ri-timer-line me-1"></i>Compteurs</button></li>
+    <li class="nav-item"><button type="button" class="nav-link" [class.active]="onglet === 'general'" (click)="onglet = 'general'"><i class="ri-settings-4-line me-1"></i>Paramètres généraux</button></li>
+  </ul>
+
+  @if (onglet === 'categories') {
+    <div class="lst-carte">
+      <div class="lst-barre"><p class="text-muted small mb-0">
+        Chaque catégorie est un type de demande avec son propre circuit de validation (Paramètres › Circuits de validation).
+        Le circuit initial : N+1 si le type exige la validation hiérarchique, puis le gestionnaire RH si le type exige la validation RH.</p></div>
+      <div class="lst-table-wrap lst-cartes-wrap">
+        <table class="lst-table lst-cartes">
+          <thead><tr><th>Catégorie</th><th>Types</th><th>Circuit</th><th>État</th><th class="lst-c-act"><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody>
+            @for (c of categories; track c.id) {
+              <tr><td class="lst-c-principal"><i [class]="c.icone + ' me-2'" [style.color]="c.couleur"></i><b>{{ c.libelle }}</b>
+                  <span class="text-muted small ms-1">{{ c.code }}</span>
+                  @if (c.description) { <div class="small text-muted">{{ c.description }}</div> }</td>
+                <td data-label="Types"><button type="button" class="btn btn-link btn-sm p-0" (click)="filtreCategorie = c.id!; onglet = 'types'">{{ c.nombre_types }} type(s)</button></td>
+                <td data-label="Circuit">
+                  @if (c.circuit_publie) { <span class="lst-etat ok">Version {{ c.circuit_publie.numero }}</span> }
+                  @else { <span class="lst-etat ko">Aucun circuit publié</span> }
+                  @if (circuits) { <a class="small ms-2" [routerLink]="['/parametres/workflows']" [queryParams]="{type: c.id}">Modifier le circuit</a> }</td>
+                <td data-label="État">@if (c.actif) { <span class="lst-etat ok">Active</span> } @else { <span class="lst-etat ko">Désactivée</span> }</td>
+                <td class="lst-c-act"><div class="lst-act">@if (ecriture) {
+                  <button type="button" class="lst-ic" title="Modifier" aria-label="Modifier" (click)="nouveau(c)"><i class="ri-pencil-line"></i></button>
+                  <button type="button" class="lst-ic" title="Supprimer" aria-label="Supprimer" (click)="supprimer(c)"><i class="ri-delete-bin-6-line"></i></button> }</div></td></tr>
+            } @empty { <tr><td colspan="5"><div class="lst-vide"><i class="ri-folders-line"></i><h5>Aucune catégorie</h5></div></td></tr> }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
+  @if (onglet === 'types') {
+    <div class="lst-carte">
+      <div class="lst-barre d-flex flex-wrap gap-2 align-items-center">
+        <select class="form-select form-select-sm" style="max-width: 280px" [(ngModel)]="filtreCategorie" aria-label="Catégorie">
+          <option [ngValue]="null">Toutes les catégories</option>
+          @for (c of categories; track c.id) { <option [ngValue]="c.id">{{ c.libelle }}</option> }
+        </select>
+        <input class="form-control form-control-sm" style="max-width: 260px" placeholder="Rechercher un type…" [(ngModel)]="recherche" aria-label="Rechercher">
+      </div>
+      <div class="lst-table-wrap lst-cartes-wrap">
+        <table class="lst-table lst-cartes">
+          <thead><tr><th>Type</th><th>Durée</th><th>Compteur</th><th>Rémunération</th><th>Justificatif</th><th>Validation</th><th>État</th>
+            <th class="lst-c-act"><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody>
+            @for (t of typesFiltres; track t.id) {
+              <tr><td class="lst-c-principal"><b>{{ t.libelle }}</b>
+                  @if (t.confidentiel) { <span class="badge bg-dark-subtle text-dark ms-1" title="Type, motif et pièces visibles du salarié et des RH seulement">confidentiel</span> }
+                  @if (t.mode_saisie === 'constat') { <span class="badge bg-warning-subtle text-warning ms-1">constat</span> }
+                  <div class="small text-muted">{{ t.categorie_libelle }} · {{ t.code }}</div></td>
+                <td data-label="Durée">{{ t.mode_duree_libelle }}@if (t.duree) { : {{ t.duree }} } <div class="small text-muted">{{ t.unite_libelle }}</div></td>
+                <td data-label="Compteur">{{ t.compteur_libelle || '—' }}</td>
+                <td data-label="Rémunération">{{ t.remuneration_libelle }}@if (t.taux_remuneration) { ({{ t.taux_remuneration }} %) }</td>
+                <td data-label="Justificatif">{{ t.justificatif_libelle }}@if (t.type_piece_libelle) { <div class="small text-muted">{{ t.type_piece_libelle }}</div> }</td>
+                <td data-label="Validation">{{ t.validation_hierarchique ? 'N+1' : '' }}{{ t.validation_hierarchique && t.validation_rh ? ' + ' : '' }}{{ t.validation_rh ? 'RH' : '' }}
+                  @if (!t.validation_hierarchique && !t.validation_rh) { Aucune }</td>
+                <td data-label="État">@if (t.actif) { <span class="lst-etat ok">Actif</span> } @else { <span class="lst-etat ko">Désactivé</span> }</td>
+                <td class="lst-c-act"><div class="lst-act">@if (ecriture) {
+                  <button type="button" class="lst-ic" title="Modifier" aria-label="Modifier" (click)="nouveau(t)"><i class="ri-pencil-line"></i></button>
+                  <button type="button" class="lst-ic" title="Supprimer" aria-label="Supprimer" (click)="supprimer(t)"><i class="ri-delete-bin-6-line"></i></button> }</div></td></tr>
+            } @empty { <tr><td colspan="8"><div class="lst-vide"><i class="ri-list-settings-line"></i><h5>Aucun type d'absence</h5></div></td></tr> }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
+  @if (onglet === 'compteurs') {
+    <div class="lst-carte">
+      <div class="lst-barre"><p class="text-muted small mb-0">Les droits sont générés automatiquement à partir de la date de début du compteur
+        (dotation par période ou acquisition par mois de présence), avec report ou expiration du reliquat en fin de période.
+        Les absences approuvées sont décomptées, leur annulation recrédite le compteur.</p></div>
+      <div class="lst-table-wrap lst-cartes-wrap">
+        <table class="lst-table lst-cartes">
+          <thead><tr><th>Compteur</th><th>Droit</th><th>Période</th><th>Report</th><th>Majorations</th><th>Types</th><th>État</th>
+            <th class="lst-c-act"><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody>
+            @for (c of compteurs; track c.id) {
+              <tr><td class="lst-c-principal"><b>{{ c.libelle }}</b><div class="small text-muted">{{ c.code }}</div></td>
+                <td data-label="Droit">{{ c.droit }} {{ c.unite_libelle | lowercase }}(s)<div class="small text-muted">{{ c.mode_libelle }}</div>
+                  @if (c.anciennete_min_mois) { <div class="small text-muted">après {{ c.anciennete_min_mois }} mois d'ancienneté</div> }</td>
+                <td data-label="Période">{{ c.periode_libelle }}@if (c.periode === 'mois') { (début : mois {{ c.mois_debut }}) }</td>
+                <td data-label="Report">@if (c.report_autorise) { Oui@if (c.report_max !== null) { , {{ c.report_max }} max } } @else { Non }</td>
+                <td data-label="Majorations">@for (m of c.majorations; track $index) { <div class="small">{{ m.anciennete_annees }} ans : +{{ m.jours }}</div> } @empty { — }</td>
+                <td data-label="Types" class="small">{{ (c.types_libelles ?? []).join(', ') || '—' }}</td>
+                <td data-label="État">@if (c.actif) { <span class="lst-etat ok">Actif</span> } @else { <span class="lst-etat ko">Désactivé</span> }</td>
+                <td class="lst-c-act"><div class="lst-act">@if (ecriture) {
+                  <button type="button" class="lst-ic" title="Modifier" aria-label="Modifier" (click)="nouveau(c)"><i class="ri-pencil-line"></i></button>
+                  <button type="button" class="lst-ic" title="Supprimer" aria-label="Supprimer" (click)="supprimer(c)"><i class="ri-delete-bin-6-line"></i></button> }</div></td></tr>
+            } @empty { <tr><td colspan="8"><div class="lst-vide"><i class="ri-timer-line"></i><h5>Aucun compteur</h5></div></td></tr> }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
+  @if (onglet === 'general' && parametres) {
+    <div class="lst-carte p-3">
+      <div class="row g-4">
+        <div class="col-lg-6">
+          <h6>Jours ouvrables <small class="text-muted">(unité « jour ouvrable »)</small></h6>
+          <div class="d-flex flex-wrap gap-2">
+            @for (j of jours; track $index) {
+              <button type="button" class="btn btn-sm" [class.btn-primary]="parametres.jours_ouvrables.includes($index)"
+                      [class.btn-outline-secondary]="!parametres.jours_ouvrables.includes($index)" [disabled]="!ecriture"
+                      (click)="basculerJour('jours_ouvrables', $index)">{{ j }}</button> }
+          </div>
+          @if (erreur('jours_ouvrables')) { <div class="text-danger small">{{ erreur('jours_ouvrables') }}</div> }
+          <h6 class="mt-3">Jours ouvrés <small class="text-muted">(unité « jour ouvré »)</small></h6>
+          <div class="d-flex flex-wrap gap-2">
+            @for (j of jours; track $index) {
+              <button type="button" class="btn btn-sm" [class.btn-primary]="parametres.jours_ouvres.includes($index)"
+                      [class.btn-outline-secondary]="!parametres.jours_ouvres.includes($index)" [disabled]="!ecriture"
+                      (click)="basculerJour('jours_ouvres', $index)">{{ j }}</button> }
+          </div>
+          @if (erreur('jours_ouvres')) { <div class="text-danger small">{{ erreur('jours_ouvres') }}</div> }
+          <div class="form-text">Les jours fériés (Paramètres › Calendrier) sont exclus, sauf pour l'unité « jour calendaire ».</div>
+          <div class="form-check form-switch mt-3">
+            <input id="ab-dj" class="form-check-input" type="checkbox" [(ngModel)]="parametres.demi_journees" [disabled]="!ecriture">
+            <label class="form-check-label" for="ab-dj">Demi-journées autorisées (pour les types qui les acceptent)</label></div>
+        </div>
+        <div class="col-lg-6">
+          <h6>Gestionnaires RH</h6>
+          <label class="form-label small" for="ab-rh">Responsabilités dont les titulaires valident l'étape RH et voient les absences confidentielles</label>
+          <ng-select labelForId="ab-rh" [items]="responsabilites" bindValue="id" bindLabel="libelle" [multiple]="true"
+                     [(ngModel)]="parametres.responsabilites_rh" [disabled]="!ecriture" placeholder="Aucune"></ng-select>
+          <div class="form-text">Le rôle « Gestionnaire RH » donne en plus l'accès à ce paramétrage.</div>
+          <h6 class="mt-3">Constat des absences</h6>
+          <div class="form-check form-switch">
+            <input id="ab-cn" class="form-check-input" type="checkbox" [(ngModel)]="parametres.constat_par_n_plus_1" [disabled]="!ecriture">
+            <label class="form-check-label" for="ab-cn">Le N+1 peut constater une absence de son collaborateur</label></div>
+          <label class="form-label small mt-2" for="ab-rc">Responsabilités pouvant aussi constater une absence</label>
+          <ng-select labelForId="ab-rc" [items]="responsabilites" bindValue="id" bindLabel="libelle" [multiple]="true"
+                     [(ngModel)]="parametres.responsabilites_constat" [disabled]="!ecriture" placeholder="Aucune"></ng-select>
+          <div class="form-text">Le délai de régularisation se règle sur chaque type « constaté ».</div>
+        </div>
+      </div>
+      @if (ecriture) {
+        <div class="text-end mt-3"><button type="button" class="btn-ubi vert" [disabled]="enCours" (click)="enregistrerParametres()">
+          <i class="ri-save-line"></i> Enregistrer</button></div>
+      }
+    </div>
+  }
+</div>
+
+<div bsModal #ficheModal="bs-modal" class="modal fade" [config]="{backdrop: 'static'}">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title">{{ onglet === 'categories' ? "Catégorie d'absence" : onglet === 'types' ? "Type d'absence" : "Compteur" }}</h5>
+        <button type="button" class="btn-close" aria-label="Fermer" (click)="ficheModal.hide()"></button></div>
+      <div class="modal-body">
+        @if (onglet === 'categories') {
+          <div class="row g-3">
+            <div class="col-md-3"><label class="form-label" for="ac-c">Code <span class="text-danger">*</span></label>
+              <input id="ac-c" class="form-control" [(ngModel)]="ficheCategorie.code" [class.is-invalid]="erreur('code')">
+              @if (erreur('code')) { <div class="invalid-feedback">{{ erreur('code') }}</div> }</div>
+            <div class="col-md-6"><label class="form-label" for="ac-l">Libellé <span class="text-danger">*</span></label>
+              <input id="ac-l" class="form-control" [(ngModel)]="ficheCategorie.libelle" [class.is-invalid]="erreur('libelle')">
+              @if (erreur('libelle')) { <div class="invalid-feedback">{{ erreur('libelle') }}</div> }</div>
+            <div class="col-md-3"><label class="form-label" for="ac-o">Ordre</label>
+              <input id="ac-o" type="number" class="form-control" [(ngModel)]="ficheCategorie.ordre"></div>
+            <div class="col-12"><label class="form-label" for="ac-d">Description</label>
+              <textarea id="ac-d" class="form-control" rows="2" [(ngModel)]="ficheCategorie.description"></textarea></div>
+            <div class="col-md-5"><label class="form-label" for="ac-i">Icône (Remix Icon)</label>
+              <div class="input-group"><span class="input-group-text"><i [class]="ficheCategorie.icone"></i></span>
+                <input id="ac-i" class="form-control" [(ngModel)]="ficheCategorie.icone"></div></div>
+            <div class="col-md-3"><label class="form-label" for="ac-co">Couleur</label>
+              <input id="ac-co" type="color" class="form-control form-control-color" [(ngModel)]="ficheCategorie.couleur"></div>
+            <div class="col-md-4 d-flex align-items-end"><div class="form-check form-switch">
+              <input id="ac-a" class="form-check-input" type="checkbox" [(ngModel)]="ficheCategorie.actif">
+              <label class="form-check-label" for="ac-a">Active (proposée aux salariés)</label></div></div>
+            @if (!ficheCategorie.id) { <div class="col-12"><div class="alert alert-info small mb-0">Créez ensuite son circuit dans Paramètres › Circuits de validation
+              (sans circuit publié, la catégorie ne peut pas être soumise).</div></div> }
+          </div>
+        }
+        @if (onglet === 'types') {
+          <div class="row g-3">
+            <div class="col-md-4"><label class="form-label" for="at-cat">Catégorie <span class="text-danger">*</span></label>
+              <select id="at-cat" class="form-select" [(ngModel)]="ficheType.categorie" [class.is-invalid]="erreur('categorie')">
+                @for (c of categories; track c.id) { <option [ngValue]="c.id">{{ c.libelle }}</option> }</select>
+              @if (erreur('categorie')) { <div class="invalid-feedback">{{ erreur('categorie') }}</div> }</div>
+            <div class="col-md-3"><label class="form-label" for="at-c">Code <span class="text-danger">*</span></label>
+              <input id="at-c" class="form-control" [(ngModel)]="ficheType.code" [class.is-invalid]="erreur('code')">
+              @if (erreur('code')) { <div class="invalid-feedback">{{ erreur('code') }}</div> }</div>
+            <div class="col-md-5"><label class="form-label" for="at-l">Libellé <span class="text-danger">*</span></label>
+              <input id="at-l" class="form-control" [(ngModel)]="ficheType.libelle" [class.is-invalid]="erreur('libelle')">
+              @if (erreur('libelle')) { <div class="invalid-feedback">{{ erreur('libelle') }}</div> }</div>
+            <div class="col-md-8"><label class="form-label" for="at-d">Description</label>
+              <input id="at-d" class="form-control" [(ngModel)]="ficheType.description"></div>
+            <div class="col-md-4"><label class="form-label" for="at-r">Référence réglementaire</label>
+              <input id="at-r" class="form-control" [(ngModel)]="ficheType.reference_reglementaire"></div>
+
+            <div class="col-12"><h6 class="border-bottom pb-1 mb-0">Durée et décompte</h6></div>
+            <div class="col-md-3"><label class="form-label" for="at-md">Durée</label>
+              <select id="at-md" class="form-select" [(ngModel)]="ficheType.mode_duree">
+                @for (x of ref?.modes_duree; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select></div>
+            <div class="col-md-2"><label class="form-label" for="at-du">Jours</label>
+              <input id="at-du" type="number" step="0.5" min="0" class="form-control" [(ngModel)]="ficheType.duree"
+                     [disabled]="ficheType.mode_duree === 'libre'" [class.is-invalid]="erreur('duree')">
+              @if (erreur('duree')) { <div class="invalid-feedback">{{ erreur('duree') }}</div> }</div>
+            <div class="col-md-3"><label class="form-label" for="at-u">Unité</label>
+              <select id="at-u" class="form-select" [(ngModel)]="ficheType.unite">
+                @for (x of ref?.unites; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select></div>
+            <div class="col-md-4"><label class="form-label" for="at-cp">Compteur décompté</label>
+              <select id="at-cp" class="form-select" [(ngModel)]="ficheType.compteur">
+                <option [ngValue]="null">Aucun</option>
+                @for (c of compteurs; track c.id) { <option [ngValue]="c.id">{{ c.libelle }}</option> }</select></div>
+            <div class="col-md-4"><div class="form-check form-switch">
+              <input id="at-dj" class="form-check-input" type="checkbox" [(ngModel)]="ficheType.demi_journee">
+              <label class="form-check-label" for="at-dj">Demi-journées possibles</label></div></div>
+
+            <div class="col-12"><h6 class="border-bottom pb-1 mb-0">Rémunération et éligibilité</h6></div>
+            <div class="col-md-4"><label class="form-label" for="at-re">Rémunération</label>
+              <select id="at-re" class="form-select" [(ngModel)]="ficheType.remuneration">
+                @for (x of ref?.remunerations; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select></div>
+            <div class="col-md-2"><label class="form-label" for="at-tx">% maintenu</label>
+              <input id="at-tx" type="number" min="0" max="100" class="form-control" [(ngModel)]="ficheType.taux_remuneration"
+                     [disabled]="ficheType.remuneration !== 'partielle'" [class.is-invalid]="erreur('taux_remuneration')">
+              @if (erreur('taux_remuneration')) { <div class="invalid-feedback">{{ erreur('taux_remuneration') }}</div> }</div>
+            <div class="col-md-3"><label class="form-label" for="at-an">Ancienneté minimale (mois)</label>
+              <input id="at-an" type="number" min="0" class="form-control" [(ngModel)]="ficheType.anciennete_min_mois"></div>
+            <div class="col-md-3"><label class="form-label" for="at-pu">Public</label>
+              <select id="at-pu" class="form-select" [(ngModel)]="ficheType.public">
+                @for (x of ref?.publics; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select></div>
+
+            <div class="col-12"><h6 class="border-bottom pb-1 mb-0">Justificatif et délais</h6></div>
+            <div class="col-md-3"><label class="form-label" for="at-j">Justificatif</label>
+              <select id="at-j" class="form-select" [(ngModel)]="ficheType.justificatif">
+                @for (x of ref?.justificatifs; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select></div>
+            <div class="col-md-3"><label class="form-label" for="at-tp">Pièce attendue</label>
+              <select id="at-tp" class="form-select" [(ngModel)]="ficheType.type_piece" [disabled]="ficheType.justificatif === 'aucun'">
+                <option [ngValue]="null">Toute pièce</option>
+                @for (p of typesPieces; track p.id) { <option [ngValue]="p.id">{{ p.libelle }}</option> }</select></div>
+            <div class="col-md-3"><label class="form-label" for="at-mj">À fournir</label>
+              <select id="at-mj" class="form-select" [(ngModel)]="ficheType.moment_justificatif" [disabled]="ficheType.justificatif === 'aucun'">
+                @for (x of ref?.moments; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select></div>
+            <div class="col-md-3"><label class="form-label" for="at-dlj">Délai du justificatif (jours)</label>
+              <input id="at-dlj" type="number" min="0" class="form-control" [(ngModel)]="ficheType.delai_justificatif_jours"
+                     [disabled]="ficheType.justificatif === 'aucun' || ficheType.moment_justificatif !== 'retour'"></div>
+            <div class="col-md-3"><label class="form-label" for="at-pv">Prévenance (jours avant)</label>
+              <input id="at-pv" type="number" min="0" class="form-control" [(ngModel)]="ficheType.delai_prevenance_jours"></div>
+            <div class="col-md-4 d-flex align-items-end"><div class="form-check form-switch">
+              <input id="at-ap" class="form-check-input" type="checkbox" [(ngModel)]="ficheType.a_posteriori">
+              <label class="form-check-label" for="at-ap">Déclaration possible après coup</label></div></div>
+            <div class="col-md-3"><label class="form-label" for="at-dap">Délai après le retour (jours)</label>
+              <input id="at-dap" type="number" min="0" class="form-control" [(ngModel)]="ficheType.delai_a_posteriori_jours"
+                     [disabled]="!ficheType.a_posteriori"></div>
+
+            <div class="col-12"><h6 class="border-bottom pb-1 mb-0">Validation, confidentialité et saisie</h6></div>
+            <div class="col-md-4"><div class="form-check form-switch">
+              <input id="at-vh" class="form-check-input" type="checkbox" [(ngModel)]="ficheType.validation_hierarchique">
+              <label class="form-check-label" for="at-vh">Validation hiérarchique (N+1)</label></div>
+              <div class="form-check form-switch">
+              <input id="at-vr" class="form-check-input" type="checkbox" [(ngModel)]="ficheType.validation_rh">
+              <label class="form-check-label" for="at-vr">Validation RH</label></div>
+              <div class="form-text">Utilisés par les conditions du circuit de la catégorie.</div></div>
+            <div class="col-md-4"><div class="form-check form-switch">
+              <input id="at-cf" class="form-check-input" type="checkbox" [(ngModel)]="ficheType.confidentiel">
+              <label class="form-check-label" for="at-cf">Confidentiel</label></div>
+              <div class="form-text">Le type précis, le motif et les pièces ne sont visibles que du salarié, de l'initiateur et des RH ;
+                les autres voient la catégorie.</div></div>
+            <div class="col-md-4"><label class="form-label" for="at-ms">Saisie</label>
+              <select id="at-ms" class="form-select" [(ngModel)]="ficheType.mode_saisie">
+                @for (x of ref?.saisies; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select>
+              @if (ficheType.mode_saisie === 'constat') {
+                <div class="form-check mt-2"><input id="at-rg" class="form-check-input" type="checkbox" [(ngModel)]="ficheType.regularisable">
+                  <label class="form-check-label" for="at-rg">Régularisable par le salarié</label></div>
+                <label class="form-label small mt-1" for="at-drg">Délai de régularisation (jours)</label>
+                <input id="at-drg" type="number" min="0" class="form-control form-control-sm" [(ngModel)]="ficheType.delai_regularisation_jours"
+                       [disabled]="!ficheType.regularisable"> }</div>
+            <div class="col-md-3"><label class="form-label" for="at-o">Ordre</label>
+              <input id="at-o" type="number" class="form-control" [(ngModel)]="ficheType.ordre"></div>
+            <div class="col-md-4 d-flex align-items-end"><div class="form-check form-switch">
+              <input id="at-a" class="form-check-input" type="checkbox" [(ngModel)]="ficheType.actif">
+              <label class="form-check-label" for="at-a">Actif</label></div></div>
+          </div>
+        }
+        @if (onglet === 'compteurs') {
+          <div class="row g-3">
+            <div class="col-md-3"><label class="form-label" for="ak-c">Code <span class="text-danger">*</span></label>
+              <input id="ak-c" class="form-control" [(ngModel)]="ficheCompteur.code" [class.is-invalid]="erreur('code')">
+              @if (erreur('code')) { <div class="invalid-feedback">{{ erreur('code') }}</div> }</div>
+            <div class="col-md-6"><label class="form-label" for="ak-l">Libellé <span class="text-danger">*</span></label>
+              <input id="ak-l" class="form-control" [(ngModel)]="ficheCompteur.libelle" [class.is-invalid]="erreur('libelle')">
+              @if (erreur('libelle')) { <div class="invalid-feedback">{{ erreur('libelle') }}</div> }</div>
+            <div class="col-md-3"><label class="form-label" for="ak-o">Ordre</label>
+              <input id="ak-o" type="number" class="form-control" [(ngModel)]="ficheCompteur.ordre"></div>
+            <div class="col-md-4"><label class="form-label" for="ak-m">Mode</label>
+              <select id="ak-m" class="form-select" [(ngModel)]="ficheCompteur.mode">
+                @for (x of ref?.modes_compteur; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select></div>
+            <div class="col-md-2"><label class="form-label" for="ak-d">{{ ficheCompteur.mode === 'acquisition' ? 'Jours / mois' : 'Jours / période' }}</label>
+              <input id="ak-d" type="number" step="0.01" min="0" class="form-control" [(ngModel)]="ficheCompteur.droit" [class.is-invalid]="erreur('droit')"></div>
+            <div class="col-md-3"><label class="form-label" for="ak-u">Unité</label>
+              <select id="ak-u" class="form-select" [(ngModel)]="ficheCompteur.unite">
+                @for (x of ref?.unites; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select></div>
+            <div class="col-md-3"><label class="form-label" for="ak-an">Ancienneté minimale (mois)</label>
+              <input id="ak-an" type="number" min="0" class="form-control" [(ngModel)]="ficheCompteur.anciennete_min_mois"></div>
+            <div class="col-md-4"><label class="form-label" for="ak-p">Période</label>
+              <select id="ak-p" class="form-select" [(ngModel)]="ficheCompteur.periode">
+                @for (x of ref?.periodes; track x.code) { <option [ngValue]="x.code">{{ x.libelle }}</option> }</select></div>
+            <div class="col-md-2"><label class="form-label" for="ak-mo">Mois de début</label>
+              <input id="ak-mo" type="number" min="1" max="12" class="form-control" [(ngModel)]="ficheCompteur.mois_debut"
+                     [disabled]="ficheCompteur.periode !== 'mois'" [class.is-invalid]="erreur('mois_debut')"></div>
+            <div class="col-md-3"><label class="form-label" for="ak-dd">Droits générés depuis le</label>
+              <input id="ak-dd" type="date" class="form-control" [(ngModel)]="ficheCompteur.date_debut"></div>
+            <div class="col-md-3 d-flex align-items-end"><div class="form-check form-switch">
+              <input id="ak-ng" class="form-check-input" type="checkbox" [(ngModel)]="ficheCompteur.solde_negatif_autorise">
+              <label class="form-check-label" for="ak-ng">Solde négatif autorisé</label></div></div>
+            <div class="col-md-4"><div class="form-check form-switch">
+              <input id="ak-r" class="form-check-input" type="checkbox" [(ngModel)]="ficheCompteur.report_autorise">
+              <label class="form-check-label" for="ak-r">Report du reliquat sur la période suivante</label></div></div>
+            <div class="col-md-3"><label class="form-label" for="ak-rm">Report maximal (vide : illimité)</label>
+              <input id="ak-rm" type="number" min="0" class="form-control" [(ngModel)]="ficheCompteur.report_max" [disabled]="!ficheCompteur.report_autorise"></div>
+            <div class="col-md-5 d-flex align-items-end"><div class="form-check form-switch">
+              <input id="ak-a" class="form-check-input" type="checkbox" [(ngModel)]="ficheCompteur.actif">
+              <label class="form-check-label" for="ak-a">Actif</label></div></div>
+            <div class="col-12"><h6 class="border-bottom pb-1 mb-2">Majorations d'ancienneté <small class="text-muted">(jours ajoutés par période, palier le plus élevé atteint)</small></h6>
+              @for (m of ficheCompteur.majorations; track $index) {
+                <div class="d-flex gap-2 align-items-center mb-2">
+                  <span class="small">À partir de</span>
+                  <input type="number" min="0" class="form-control form-control-sm" style="width: 90px" [(ngModel)]="m.anciennete_annees" [attr.aria-label]="'Années ' + $index">
+                  <span class="small">ans :</span>
+                  <input type="number" step="0.5" min="0" class="form-control form-control-sm" style="width: 90px" [(ngModel)]="m.jours" [attr.aria-label]="'Jours ' + $index">
+                  <span class="small">jour(s)</span>
+                  <button type="button" class="lst-ic" title="Retirer" aria-label="Retirer" (click)="retirerMajoration($index)"><i class="ri-close-line"></i></button>
+                </div> }
+              <button type="button" class="btn btn-sm btn-light" (click)="ajouterMajoration()"><i class="ri-add-line"></i> Ajouter un palier</button>
+            </div>
+          </div>
+        }
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" (click)="ficheModal.hide()">Annuler</button>
+        <button type="button" class="btn-ubi vert" [disabled]="enCours" (click)="enregistrer()"><i class="ri-save-line"></i> Enregistrer</button>
+      </div>
+    </div>
+  </div>
+</div>

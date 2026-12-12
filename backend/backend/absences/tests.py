@@ -193,3 +193,6 @@ class CompteurTests(AbsenceBase):
         self.assertEqual(self.client.get('/api/api/types-absence/?categorie=%d' % self.abs03.pk).status_code, 200)
         r = self.client.get('/api/api/absences/soldes/')
         self.assertEqual(r.status_code, 200)
+        r = self.client.get('/api/api/absences/referentiel/')
+        self.assertEqual((r.status_code, r.data['peut_parametrer']), (200, False))
+        self.assertIn('fixe', [c['code'] for c in r.data['modes_duree']])

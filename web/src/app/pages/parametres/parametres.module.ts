@@ -35,6 +35,7 @@ import { JournalComponent } from './journal/journal.component';
 import { BaremesComponent } from './baremes/baremes.component';
 import { LieuxComponent } from './lieux/lieux.component';
 import { TransportFraisComponent } from './transport-frais/transport-frais.component';
+import { AbsencesParametresComponent } from './absences/absences-parametres.component';
 import { SocieteComponent } from './societe/societe.component';
 import { CalendrierComponent } from './calendrier/calendrier.component';
 import { PerimetresComponent } from './perimetres/perimetres.component';
@@ -45,6 +46,7 @@ import { PerimetresComponent } from './perimetres/perimetres.component';
     BaremesComponent,
     LieuxComponent,
     TransportFraisComponent,
+    AbsencesParametresComponent,
     SocieteComponent,
     CalendrierComponent,
     PerimetresComponent,

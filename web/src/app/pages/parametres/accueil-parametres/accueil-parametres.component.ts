@@ -12,7 +12,7 @@ import { of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { environment } from 'src/environments/environment';
 import { TokenStorageService } from 'src/app/core/services/token-storage.service';
-import { ADMINS, GESTIONNAIRES, aUnRole } from 'src/app/core/helpers/roles';
+import { ADMINS, GESTIONNAIRES, ROLES_RH, aUnRole } from 'src/app/core/helpers/roles';
 
 export interface CarteParametre {
   titre: string;
@@ -69,6 +69,20 @@ export const GROUPES_PARAMETRES: GroupeParametres[] = [
       { titre: 'Rubriques de frais', description: 'Frais saisis, forfaits, par jour, note de frais', icone: 'ri-price-tag-3-line',
         lien: '/parametres/transport-frais?onglet=rubriques', roles: FINANCES, compte: 'rubriques-frais/',
         motsCles: 'frais hébergement visa péage repas forfait rubrique' },
+    ],
+  },
+  {
+    titre: 'Ressources humaines', icone: 'ri-calendar-event-line', teinte: 'p-ro',
+    cartes: [
+      { titre: "Catégories d'absence", description: 'Catégories et leur circuit de validation', icone: 'ri-folders-line',
+        lien: '/parametres/absences', roles: ROLES_RH, compte: 'categories-absence/', motsCles: 'absence congé circuit rh' },
+      { titre: "Types d'absence", description: 'Durées, justificatifs, délais, rémunération, confidentialité', icone: 'ri-list-settings-line',
+        lien: '/parametres/absences?onglet=types', roles: ROLES_RH, compte: 'types-absence/',
+        motsCles: 'absence maladie maternité mariage décès permission justificatif' },
+      { titre: "Compteurs d'absence", description: 'Congés annuels, permissions : droits, report, ancienneté', icone: 'ri-timer-line',
+        lien: '/parametres/absences?onglet=compteurs', roles: ROLES_RH, compte: 'compteurs-absence/', motsCles: 'congé solde droit acquisition report' },
+      { titre: 'Absences : paramètres généraux', description: 'Semaine, demi-journées, gestionnaires RH, constat', icone: 'ri-settings-4-line',
+        lien: '/parametres/absences?onglet=general', roles: ROLES_RH, motsCles: 'jour ouvrable ouvré demi-journée rh constat' },
     ],
   },
   {

@@ -1,0 +1,89 @@
+<div class="row g-3">
+  <div class="col-md-6">
+    <label class="form-label" for="abs-type">Type d'absence <span class="text-danger">*</span></label>
+    <select id="abs-type" class="form-select" [(ngModel)]="absence['type_absence']" (ngModelChange)="changerType()"
+            [class.is-invalid]="erreurChamp('type_absence')">
+      <option value="">— Choisir —</option>
+      @for (t of types; track t.id) { <option [value]="t.code">{{ t.libelle }}</option> }
+    </select>
+    @if (erreurChamp('type_absence')) { <div class="invalid-feedback">{{ erreurChamp('type_absence') }}</div> }
+  </div>
+  @if (type) {
+    <div class="col-md-6 small text-muted d-flex flex-column justify-content-end">
+      @if (type.description) { <div>{{ type.description }}</div> }
+      <div>
+        @if (fixe) { Durée accordée : <b>{{ nombre(type.duree) }} {{ type.unite_libelle | lowercase }}(s)</b> }
+        @else if (type.mode_duree === 'plafond') { Au maximum {{ nombre(type.duree) }} {{ type.unite_libelle | lowercase }}(s) }
+        @else { Décompte en {{ type.unite_libelle | lowercase }}s }
+        · {{ type.remuneration_libelle }}@if (type.taux_remuneration) { ({{ nombre(type.taux_remuneration) }} %) }
+        @if (type.compteur_libelle) { · décompté de « {{ type.compteur_libelle }} » }
+      </div>
+      @if (type.justificatif !== 'aucun') {
+        <div>Justificatif {{ type.justificatif_libelle | lowercase }}@if (type.type_piece_libelle) { : {{ type.type_piece_libelle }} }
+          @if (type.moment_justificatif === 'retour') { — au retour@if (type.delai_justificatif_jours !== null) { , sous {{ type.delai_justificatif_jours }} jour(s) } }
+          @else { — à joindre à la demande }</div>
+      }
+      @if (type.reference_reglementaire) { <div><i class="ri-book-2-line"></i> {{ type.reference_reglementaire }}</div> }
+    </div>
+  }
+
+  <div class="col-md-3">
+    <label class="form-label" for="abs-debut">Début <span class="text-danger">*</span></label>
+    <input id="abs-debut" type="date" class="form-control" [(ngModel)]="absence['debut']" (ngModelChange)="recalculer()"
+           [class.is-invalid]="erreurChamp('debut')">
+    @if (erreurChamp('debut')) { <div class="invalid-feedback">{{ erreurChamp('debut') }}</div> }
+  </div>
+  @if (demiJournees) {
+    <div class="col-md-3">
+      <label class="form-label" for="abs-dm">À partir de</label>
+      <select id="abs-dm" class="form-select" [ngModel]="absence['debut_moment'] || 'matin'"
+              (ngModelChange)="absence['debut_moment'] = $event; recalculer()">
+        @for (m of ref?.moments_debut; track m.code) { <option [value]="m.code">{{ m.libelle }}</option> }
+      </select>
+    </div>
+  }
+  @if (!fixe) {
+    <div class="col-md-3">
+      <label class="form-label" for="abs-fin">Fin <span class="text-danger">*</span></label>
+      <input id="abs-fin" type="date" class="form-control" [(ngModel)]="absence['fin']" (ngModelChange)="recalculer()"
+             [min]="absence['debut'] || ''" [class.is-invalid]="erreurChamp('fin')">
+      @if (erreurChamp('fin')) { <div class="invalid-feedback">{{ erreurChamp('fin') }}</div> }
+    </div>
+    @if (demiJournees) {
+      <div class="col-md-3">
+        <label class="form-label" for="abs-fm">Jusqu'à</label>
+        <select id="abs-fm" class="form-select" [ngModel]="absence['fin_moment'] || 'soir'"
+                (ngModelChange)="absence['fin_moment'] = $event; recalculer()">
+          @for (m of ref?.moments_fin; track m.code) { <option [value]="m.code">{{ m.libelle }}</option> }
+        </select>
+      </div>
+    }
+  }
+  <div class="col-12">
+    <label class="form-label" for="abs-motif">Motif / précisions <small class="text-muted">(facultatif)</small></label>
+    <textarea id="abs-motif" class="form-control" rows="2" maxlength="2000" [(ngModel)]="absence['motif']"></textarea>
+    @if (type?.confidentiel) { <div class="form-text"><i class="ri-lock-line"></i> Absence confidentielle : le type précis, le motif et les pièces
+      ne sont visibles que de vous et des RH ; votre hiérarchie voit la catégorie et les dates.</div> }
+  </div>
+</div>
+
+<!-- Récapitulatif calculé par le serveur -->
+@if (resultat?.absence?.duree || resultat?.erreurs?.length || resultat?.signalements?.length || resultat?.solde || erreursGlobales.length) {
+  <div class="border rounded p-3 mt-3 bg-light-subtle" aria-live="polite">
+    @if (resultat?.absence?.duree) {
+      <div class="mb-1"><i class="ri-calendar-check-line me-1 text-primary"></i>
+        <b>{{ nombre(resultat?.absence?.duree) }} {{ resultat?.absence?.unite_libelle | lowercase }}(s)</b>
+        du {{ resultat?.absence?.debut | date:'dd/MM/yyyy' }}@if (resultat?.absence?.debut_moment === 'apres_midi') { après-midi }
+        au {{ resultat?.absence?.fin | date:'dd/MM/yyyy' }}@if (resultat?.absence?.fin_moment === 'midi') { midi } inclus
+        @if (calcul) { <span class="spinner-border spinner-border-sm ms-2"></span> }</div>
+    }
+    @if (resultat?.solde; as s) {
+      <div class="small mb-1"><i class="ri-timer-line me-1"></i>{{ s.libelle }} : solde {{ nombre(s.solde) }}
+        @if (s.en_attente !== '0' && s.en_attente !== '0.00') { , {{ nombre(s.en_attente) }} en attente de validation }
+        — disponible <b [class.text-danger]="+s.disponible < +(resultat?.absence?.duree || 0)">{{ nombre(s.disponible) }}</b></div>
+    }
+    @for (e of resultat?.erreurs ?? []; track $index) { <div class="small text-danger"><i class="ri-error-warning-line me-1"></i>{{ e }}</div> }
+    @for (e of erreursGlobales; track $index) { <div class="small text-danger"><i class="ri-error-warning-line me-1"></i>{{ e }}</div> }
+    @for (s of resultat?.signalements ?? []; track $index) { <div class="small text-warning-emphasis"><i class="ri-information-line me-1"></i>{{ s }}</div> }
+  </div>
+}
