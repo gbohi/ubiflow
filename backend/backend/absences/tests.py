@@ -245,6 +245,22 @@ class SoldesEtRepriseTests(AbsenceBase):
         c = CompteurAbsence.objects.get(code='conges')
         self.assertEqual(D(compteurs.situation(self.agent, c)['solde']), D('12.5'))
 
+    def test_reprise_tardive_conserve_les_mouvements_posterieurs(self):
+        # Reprise saisie aujourd'hui pour un solde connu à une date passée : une absence décomptée
+        # dans l'application après cette date reste déduite du solde repris
+        c = CompteurAbsence.objects.get(code='conges')
+        auj = timezone.localdate()
+        veille = auj - timedelta(days=1)
+        if compteurs.periode_de(c, self.agent, veille) != compteurs.periode_de(c, self.agent, auj):
+            self.skipTest('changement de période')
+        compteurs.actualiser(self.agent, c, auj)
+        MouvementCompteur.objects.create(user=self.agent, compteur=c, periode=compteurs.periode_de(c, self.agent, auj),
+                                         date=auj, nature='ajustement', jours=D('-3'), motif='Congé pris')
+        compteurs.reprendre(self.agent, c, D('20'), veille, self.rh, 'Ancien système')
+        apres = sum((m.jours for m in MouvementCompteur.objects.filter(user=self.agent, compteur=c, date__gt=veille)), D('0'))
+        self.assertLessEqual(apres, D('-3') + D('5'))    # le congé de 3 jours est bien postérieur
+        self.assertEqual(D(compteurs.situation(self.agent, c, auj)['solde']), D('20') + apres)
+
     def test_actualisation_planifiee(self):
         from . import suivi
         n, _ = suivi.traiter()

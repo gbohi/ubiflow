@@ -82,9 +82,12 @@ def _creer(user, compteur, periode, d, nature, jours, cle, motif, existantes=Non
         pass   # déjà généré (clé unique)
 
 
-def total(user, compteur, periode):
-    return MouvementCompteur.objects.filter(user=user, compteur=compteur, periode=periode) \
-        .aggregate(t=Sum('jours'))['t'] or ZERO
+def total(user, compteur, periode, jusqua=None):
+    """Solde de la période (au plus tard à la date jusqua si elle est donnée)."""
+    qs = MouvementCompteur.objects.filter(user=user, compteur=compteur, periode=periode)
+    if jusqua:
+        qs = qs.filter(date__lte=jusqua)
+    return qs.aggregate(t=Sum('jours'))['t'] or ZERO
 
 
 def actualiser(user, compteur, d=None):
@@ -207,12 +210,13 @@ def ajuster(user, compteur, jours, motif, auteur, d=None, nature='ajustement'):
 def reprendre(user, compteur, solde, d, auteur, motif=''):
     """
     Reprise d'un solde connu à la date d (ex. solde issu de l'ancien système) :
-    un mouvement « reprise » amène le solde de la période à cette valeur. Les
-    droits générés ensuite (acquisitions, dotations) s'y ajoutent.
+    un mouvement « reprise » amène le solde de la période, à cette date, à cette
+    valeur. Les mouvements postérieurs (droits acquis, absences décomptées
+    dans l'application) s'y ajoutent : une reprise tardive ne les efface pas.
     """
     actualiser(user, compteur, d)
     p = periode_de(compteur, user, d)
-    ecart = Decimal(str(solde)) - total(user, compteur, p)
+    ecart = Decimal(str(solde)) - total(user, compteur, p, jusqua=d)
     if not ecart:
         return None
     return MouvementCompteur.objects.create(user=user, compteur=compteur, periode=p, date=d, nature='reprise',
