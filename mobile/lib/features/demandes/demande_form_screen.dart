@@ -32,7 +32,9 @@ class DemandeFormScreen extends StatefulWidget {
   final Map<String, dynamic>? demande;
   /// Erreurs à afficher d'emblée (soumission refusée juste après la création)
   final Map<String, dynamic> erreurs;
-  const DemandeFormScreen({super.key, required this.type, this.demande, this.erreurs = const {}});
+  /// Absence constatée que la demande régularise (dates reprises, constat annulé à l'approbation)
+  final Map<String, dynamic>? regularisation;
+  const DemandeFormScreen({super.key, required this.type, this.demande, this.erreurs = const {}, this.regularisation});
 
   @override
   State<DemandeFormScreen> createState() => _DemandeFormScreenState();
@@ -85,6 +87,10 @@ class _DemandeFormScreenState extends State<DemandeFormScreen> {
     _montant.text = d?['montant_demande'] == null ? '' : '${num.tryParse('${d!['montant_demande']}') ?? ''}';
     _donnees = Map<String, dynamic>.from(d?['donnees'] as Map? ?? {})..remove('mission')..remove('absence');
     _absence = Map<String, dynamic>.from(d?['absence'] as Map? ?? {});
+    final reg = widget.regularisation;
+    if (reg != null && d == null && widget.type['famille'] == 'absence') {
+      _absence.addAll({'regularise': reg['id'], 'debut': reg['debut'], 'fin': reg['fin']});
+    }
     _mission = Map<String, dynamic>.from(d?['mission'] as Map? ?? {});
     _mission['frais'] = [for (final f in List.from(_mission['frais'] as List? ?? [])) Map<String, dynamic>.from(f as Map)];
     _parent = d?['demande_parent'] as int?;
@@ -359,6 +365,15 @@ class _DemandeFormScreenState extends State<DemandeFormScreen> {
             ],
             if (_estAbsence) ...[
               const LibelleSection('Absence'),
+              if (_absence['regularise'] != null && widget.regularisation != null) ...[
+                BandeauInfo(
+                  icone: Icons.warning_amber_rounded,
+                  ton: TonPastille.or,
+                  texte: "Régularisation de l'absence constatée ${widget.regularisation!['reference']} "
+                      "(${widget.regularisation!['type_absence_libelle']}). Une fois cette demande approuvée, le constat est annulé.",
+                ),
+                const SizedBox(height: 8),
+              ],
               AbsenceSaisie(
                 absence: _absence,
                 categorie: t['id'] as int,

@@ -10,6 +10,8 @@ import '../../shared/providers/app_provider.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/services/auth_service.dart';
 import 'change_password_screen.dart';
+import '../absences/calendrier_absences_screen.dart';
+import '../absences/mes_absences_screen.dart';
 import '../delegations/delegations_screen.dart';
 import '../notifications/notifications_screen.dart';
 
@@ -176,6 +178,18 @@ class _ProfilScreenState extends State<ProfilScreen> {
                           valeur: snap.connectionState != ConnectionState.done
                               ? '…'
                               : (snap.data ?? 'Non déterminé')),
+                    ),
+                    _Ligne(
+                      icone: Icons.event_available_outlined,
+                      titre: 'Mes absences',
+                      onTap: () => Navigator.push(context,
+                          MaterialPageRoute(builder: (_) => const MesAbsencesScreen())),
+                    ),
+                    _Ligne(
+                      icone: Icons.calendar_month_outlined,
+                      titre: "Calendrier de l'équipe",
+                      onTap: () => Navigator.push(context,
+                          MaterialPageRoute(builder: (_) => const CalendrierAbsencesScreen())),
                     ),
                     _Ligne(
                       icone: Icons.person_add_alt_outlined,

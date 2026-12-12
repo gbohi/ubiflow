@@ -1146,6 +1146,51 @@ les dates.
 
 **Fiche salarié** : sexe et date d'embauche (saisie ou import Excel).
 
+**Soldes et suivi RH** (menu Absences) : chaque salarié voit ses soldes
+(solde, en validation, disponible) et les mouvements de chaque compteur
+(web : Mes absences ; mobile : Profil › Mes absences). Les RH voient les
+soldes de tous (Suivi des absences), les ajustent (± jours, motif obligatoire,
+journalisé) et reprennent les soldes existants par import Excel (modèle
+téléchargeable : matricule, compteur, solde, date, motif ; le fichier est
+contrôlé, rien n'est enregistré tant qu'une ligne est en erreur ; l'écart
+avec le solde calculé devient un mouvement « Reprise »). La tâche planifiée
+horaire (`taches_planifiees`) génère les droits (dotations, acquisitions,
+reports, expirations) de tous les salariés.
+
+**Constats et régularisation** : le N+1 (si `constat_par_n_plus_1`), les
+titulaires des responsabilités de constat et les RH constatent l'absence d'un
+collaborateur avec un type « constaté » (ABS10, non proposée à la demande).
+Le constat suit le circuit de sa catégorie et le salarié en est notifié. Si
+le type est régularisable, le salarié dépose dans le délai paramétré
+(à compter de la soumission du constat) une demande d'absence justifiée sur
+les mêmes dates (lien « Régulariser ») ; à son approbation, le constat est
+annulé (et ses éventuels décomptes recrédités).
+
+**Calendrier des absences** (web et mobile) : vue du mois par collaborateur.
+Visibilité paramétrable (`calendrier_visibilite`) : ses propres absences,
+son équipe (son N+1, ses collaborateurs directs et les collègues de même
+N+1), son département ou toute la société ; les RH voient tout le monde avec
+un filtre par département. Les absences en validation sont affichées
+hachurées si `calendrier_en_attente`. Les autres ne voient que la catégorie
+d'une absence confidentielle, et un type non `visible_calendrier` n'apparaît
+qu'au salarié, à son N+1 et aux RH. La fiche n'est ouverte qu'à qui peut la voir.
+
+**Justificatifs au retour** : la fiche indique l'échéance (fin de l'absence +
+délai du type) et le salarié peut joindre la pièce après l'approbation.
+La tâche planifiée rappelle au salarié `relance_justificatif_jours` jours
+avant l'échéance, puis signale le retard au salarié et, si
+`alerte_rh_justificatif`, aux RH (une seule fois chacun).
+
+**Export paie** (Suivi des absences, RH) : Excel des absences de la période
+(proratisées sur la période : jours, rémunération, taux, jours non
+rémunérés), synthèse par salarié, paramètres de l'export ; absences en
+validation incluses sur option. Format à aligner sur le modèle de la paie
+dès qu'il sera fourni.
+
+**Statistiques** (RH) : en jours ouvrables, taux d'absentéisme = jours
+d'absence ÷ (jours ouvrables × effectif), répartition par catégorie, type,
+département, salarié (les 20 plus absents) et mois, exportables.
+
 ---
 
 ## 17. Découpage en lots
@@ -1159,7 +1204,7 @@ les dates.
 | **5. Clôture** ✅ | Modes A et B, rapport, pièces de clôture, dépenses réelles, reversement, contrôle de clôture | Une mission va de la création à la clôture avec reversement |
 | **6. Pilotage et canaux** ✅ | Tableaux de bord par profil, exports Excel/PDF, PDF ordre de mission avec QR code, push Firebase, e-mail SMTP, rappels, escalades, jours fériés | Indicateurs vérifiés sur un jeu de données de test |
 | **7. Mobile** ✅ | Périmètre du §16 | Parcours demandeur et valideur complets sur Android et iOS |
-| **8. Absences** (en cours) | A ✅ référentiel et paramétrage ; B ✅ demande web et mobile ; C compteurs (soldes, ajustements, reprise) ; D constats, régularisation, calendrier d'équipe, export paie, statistiques | §16 bis |
+| **8. Absences** ✅ | A ✅ référentiel et paramétrage ; B ✅ demande web et mobile ; C ✅ compteurs (soldes, ajustements, reprise) ; D ✅ constats, régularisation, calendrier d'équipe, relances des justificatifs, export paie, statistiques | §16 bis |
 
 Chaque lot livre l'API, les écrans web correspondants et les tests ; le
 mobile suit dès le lot 2 pour la consultation et la validation.

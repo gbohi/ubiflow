@@ -32,6 +32,15 @@ List<(String, String)> resumeAbsence(Map a, Map? calcul) {
     if ('${a['compteur_libelle'] ?? ''}'.isNotEmpty) ('Compteur', '${a['compteur_libelle']}'),
     if (a['remuneration_libelle'] != null) ('Rémunération', '${a['remuneration_libelle']}'),
     if ('${a['motif'] ?? ''}'.isNotEmpty) ('Motif', '${a['motif']}'),
+    if (a['constat'] == true)
+      ('Constat', a['regularisable_jusqu_au'] != null
+          ? 'Absence constatée, régularisable jusqu\'au ${date(a['regularisable_jusqu_au'])}'
+          : 'Absence constatée'),
+    if (a['justificatif'] is Map)
+      ('Justificatif', (a['justificatif'] as Map)['fourni'] == true
+          ? '${(a['justificatif'] as Map)['type_piece_libelle'] ?? 'Justificatif'} fourni'
+          : '${'${(a['justificatif'] as Map)['type_piece_libelle'] ?? ''}'.isEmpty ? 'Justificatif' : (a['justificatif'] as Map)['type_piece_libelle']}'
+              ' à joindre (Documents) au plus tard le ${date((a['justificatif'] as Map)['echeance'])}'),
     if (solde != null) ('Solde à la soumission', '${nombreAbsence(solde['disponible'])} disponible(s)'),
     for (final s in List.from(calcul?['signalements'] as List? ?? [])) ('À noter', '$s'),
   ];

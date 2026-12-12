@@ -27,6 +27,20 @@ class AbsencesService {
           .data as Map);
 
   Future<List<Map<String, dynamic>>> soldes() async => _liste((await apiClient.get('/absences/soldes/')).data);
+
+  /// Catégories actives (nombre de types ouverts à la demande : une catégorie de seuls constats n'est pas proposée)
+  Future<List<Map<String, dynamic>>> categories() async =>
+      _liste((await apiClient.get('/categories-absence/', params: {'actifs': 1})).data);
+
+  Future<List<Map<String, dynamic>>> mouvements(String compteur) async =>
+      _liste((await apiClient.get('/absences/mouvements/', params: {'compteur': compteur})).data);
+
+  /// Absences constatées que je peux encore régulariser
+  Future<List<Map<String, dynamic>>> aRegulariser() async => _liste((await apiClient.get('/absences/a-regulariser/')).data);
+
+  /// Calendrier des absences visibles (son équipe selon le paramétrage, tous pour les RH)
+  Future<Map<String, dynamic>> calendrier(String du, String au) async => Map<String, dynamic>.from(
+      (await apiClient.get('/absences/calendrier/', params: {'du': du, 'au': au})).data as Map);
 }
 
 final absencesService = AbsencesService();
