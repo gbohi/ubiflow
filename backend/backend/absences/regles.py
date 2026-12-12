@@ -31,13 +31,16 @@ def types_pour(categorie, mode_saisie='demande'):
     return TypeAbsence.objects.filter(categorie=categorie, actif=True, mode_saisie=mode_saisie)
 
 
-def normaliser(categorie, saisie, complet=False, mode_saisie='demande'):
+def normaliser(categorie, saisie, complet=False, mode_saisie=None):
     """Contrôle de forme et calcul de la durée (aucune règle liée au salarié)."""
     saisie = dict(saisie or {})
     erreurs, a = {}, {}
     params = ParametresAbsence.charger()
-    t = TypeAbsence.objects.select_related('compteur', 'type_piece').filter(
-        code=saisie.get('type_absence'), categorie=categorie, actif=True, mode_saisie=mode_saisie).first()
+    types = TypeAbsence.objects.select_related('compteur', 'type_piece').filter(
+        code=saisie.get('type_absence'), categorie=categorie, actif=True)
+    if mode_saisie:
+        types = types.filter(mode_saisie=mode_saisie)
+    t = types.first()
     if t is None:
         if saisie.get('type_absence') or complet:
             erreurs['type_absence'] = "Choisissez un type d'absence de cette catégorie."
@@ -49,7 +52,14 @@ def normaliser(categorie, saisie, complet=False, mode_saisie='demande'):
              compteur=t.compteur.code if t.compteur else '', compteur_libelle=t.compteur.libelle if t.compteur else '',
              remuneration=t.remuneration, remuneration_libelle=t.get_remuneration_display(),
              taux_remuneration=str(t.taux_remuneration) if t.taux_remuneration is not None else None,
-             confidentiel=t.confidentiel, motif=(saisie.get('motif') or '').strip()[:2000])
+             confidentiel=t.confidentiel, motif=(saisie.get('motif') or '').strip()[:2000],
+             constat=t.mode_saisie == 'constat')
+    # Régularisation d'une absence constatée (contrôlée à la soumission)
+    if saisie.get('regularise'):
+        try:
+            a['regularise'] = int(saisie['regularise'])
+        except (TypeError, ValueError):
+            erreurs['regularise'] = 'Absence constatée invalide.'
     demi = params.demi_journees and t.demi_journee
     debut = _date(saisie.get('debut'))
     a['debut_moment'] = saisie.get('debut_moment') if demi and saisie.get('debut_moment') in calendrier.MOMENTS_DEBUT \
@@ -103,12 +113,19 @@ def controler(demandeur, absence, d, demande=None):
         return {'erreurs': erreurs, 'signalements': signalements, 'solde': None}
     debut, fin = _date(absence['debut']), _date(absence['fin'])
     duree = Decimal(str(absence.get('duree') or 0))
+    constat = t.mode_saisie == 'constat'
+    regularisee = None
+    if absence.get('regularise'):
+        from . import constats
+        regularisee, erreur = constats.regularisable(absence['regularise'], demandeur, d)
+        if erreur:
+            erreurs.append(erreur)
 
-    # Public et ancienneté
-    if t.public != 'tous' and getattr(demandeur, 'sexe', '') != t.public:
+    # Public et ancienneté (sans objet pour une absence constatée)
+    if not constat and t.public != 'tous' and getattr(demandeur, 'sexe', '') != t.public:
         erreurs.append(f"{t.libelle} : réservé aux {'femmes' if t.public == 'F' else 'hommes'}"
                        + (" (sexe non renseigné sur la fiche du salarié)." if not getattr(demandeur, 'sexe', '') else "."))
-    if t.anciennete_min_mois:
+    if not constat and t.anciennete_min_mois:
         embauche = getattr(demandeur, 'date_embauche', None)
         if not embauche:
             erreurs.append(f"{t.libelle} : ancienneté de {t.anciennete_min_mois} mois requise, "
@@ -116,8 +133,10 @@ def controler(demandeur, absence, d, demande=None):
         elif compteurs.mois_entre(embauche, debut) < t.anciennete_min_mois:
             erreurs.append(f"{t.libelle} : ancienneté de {t.anciennete_min_mois} mois requise à la date de début.")
 
-    # Délais : prévenance, saisie a posteriori
-    if debut < d:
+    # Délais : prévenance, saisie a posteriori (une régularisation suit son propre délai)
+    if constat or regularisee is not None:
+        pass
+    elif debut < d:
         if not t.a_posteriori:
             erreurs.append(f"{t.libelle} : la demande doit être faite avant le début de l'absence.")
         elif t.delai_a_posteriori_jours is not None and (d - fin).days > t.delai_a_posteriori_jours:
@@ -126,7 +145,9 @@ def controler(demandeur, absence, d, demande=None):
         erreurs.append(f"{t.libelle} : à demander au moins {t.delai_prevenance_jours} jour(s) avant le début.")
 
     # Justificatif à fournir avec la demande
-    if t.justificatif == 'obligatoire' and t.moment_justificatif == 'avant' and demande is not None:
+    if constat:
+        pass
+    elif t.justificatif == 'obligatoire' and t.moment_justificatif == 'avant' and demande is not None:
         docs = demande.documents.filter(retire=False)
         if t.type_piece_id:
             docs = docs.filter(type_piece_id=t.type_piece_id)
@@ -140,7 +161,8 @@ def controler(demandeur, absence, d, demande=None):
     # Chevauchements : autres absences (bloquant), missions (signalé)
     from demandes.models import Demande
     autres = Demande.objects.filter(demandeur=demandeur, statut__in=STATUTS_ACTIFS) \
-        .exclude(pk=getattr(demande, 'pk', None)).exclude(statut='brouillon')
+        .exclude(pk=getattr(demande, 'pk', None)).exclude(statut='brouillon') \
+        .exclude(pk=getattr(regularisee, 'pk', None))
     for o in autres.filter(type_demande__famille='absence'):
         oa = (o.donnees or {}).get('absence') or {}
         if oa.get('debut') and oa.get('fin') and _chevauche(absence, oa):

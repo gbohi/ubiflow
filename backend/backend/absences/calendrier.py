@@ -67,3 +67,15 @@ def fin_pour(debut, jours, unite, debut_moment='matin', params=None):
             reste -= part
             premier = False
         d += timedelta(days=1)
+
+
+def duree_sur_periode(absence, du, au, unite=None, params=None):
+    """Jours d'une absence (dict `donnees['absence']`) compris entre du et au inclus."""
+    from datetime import date
+    debut, fin = date.fromisoformat(absence['debut']), date.fromisoformat(absence['fin'])
+    d1, d2 = max(debut, du), min(fin, au)
+    if d2 < d1:
+        return Decimal('0')
+    return duree(d1, d2, unite or absence.get('unite') or 'ouvrable',
+                 absence.get('debut_moment', 'matin') if d1 == debut else 'matin',
+                 absence.get('fin_moment', 'soir') if d2 == fin else 'soir', params)

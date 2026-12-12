@@ -15,11 +15,16 @@ class CategorieAbsenceSerializer(serializers.ModelSerializer):
     class Meta:
         model = TypeDemande
         fields = ['id', 'code', 'libelle', 'description', 'icone', 'ordre', 'actif', 'prefixe_reference', 'couleur',
-                  'nombre_types', 'circuit_publie', 'annulation_demandeur']
+                  'nombre_types', 'nombre_types_demande', 'circuit_publie', 'annulation_demandeur']
         extra_kwargs = {'prefixe_reference': {'required': False}, 'annulation_demandeur': {'required': False}}
 
     def get_nombre_types(self, obj):
         return obj.types_absence.count()
+
+    nombre_types_demande = serializers.SerializerMethodField()
+
+    def get_nombre_types_demande(self, obj):
+        return obj.types_absence.filter(actif=True, mode_saisie='demande').count()
 
     def get_circuit_publie(self, obj):
         from workflow import moteur
@@ -150,7 +155,8 @@ class ParametresAbsenceSerializer(serializers.ModelSerializer):
     class Meta:
         model = ParametresAbsence
         fields = ['jours_ouvrables', 'jours_ouvres', 'demi_journees', 'responsabilites_rh', 'constat_par_n_plus_1',
-                  'responsabilites_constat', 'updated_at']
+                  'responsabilites_constat', 'calendrier_visibilite', 'calendrier_en_attente',
+                  'relance_justificatif_jours', 'alerte_rh_justificatif', 'updated_at']
 
     def _jours(self, v):
         if not isinstance(v, list) or any(not isinstance(x, int) or not 0 <= x <= 6 for x in v):
@@ -161,3 +167,13 @@ class ParametresAbsenceSerializer(serializers.ModelSerializer):
 
     validate_jours_ouvrables = _jours
     validate_jours_ouvres = _jours
+
+
+class MouvementSerializer(serializers.Serializer):
+    def to_representation(self, m):
+        return {'id': m.pk, 'compteur': m.compteur.code, 'compteur_libelle': m.compteur.libelle,
+                'periode': m.periode.isoformat(), 'date': m.date.isoformat(), 'nature': m.nature,
+                'nature_libelle': m.get_nature_display(), 'jours': str(m.jours), 'motif': m.motif,
+                'demande': m.demande_id, 'demande_reference': getattr(m.demande, 'reference', None),
+                'auteur_nom': f"{m.auteur.prenom} {m.auteur.nom}".strip() if m.auteur else '',
+                'cree_le': m.cree_le.isoformat()}

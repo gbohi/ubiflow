@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from api.models import AffectationResponsabilite, Responsabilite
 from demandes.models import Demande, TypeDemande
+from notifications.models import Notification
 from tresorerie.services import annuler_definitivement
 from workflow.tests import J0, Base
 
@@ -196,3 +197,176 @@ class CompteurTests(AbsenceBase):
         r = self.client.get('/api/api/absences/referentiel/')
         self.assertEqual((r.status_code, r.data['peut_parametrer']), (200, False))
         self.assertIn('fixe', [c['code'] for c in r.data['modes_duree']])
+
+
+class SoldesEtRepriseTests(AbsenceBase):
+    def test_ajustement_reserve_aux_rh_et_motif(self):
+        c = CompteurAbsence.objects.get(code='conges')
+        avant = D(compteurs.situation(self.agent, c)['solde'])
+        self.en(self.agent)
+        r = self.client.post('/api/api/absences/ajustements/', {'user': self.agent.pk, 'compteur': 'conges',
+                                                                 'jours': 3, 'motif': 'x'}, format='json')
+        self.assertEqual(r.status_code, 403)
+        self.en(self.rh)
+        r = self.client.post('/api/api/absences/ajustements/', {'user': self.agent.pk, 'compteur': 'conges',
+                                                                 'jours': '2,5', 'motif': ''}, format='json')
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post('/api/api/absences/ajustements/', {'user': self.agent.pk, 'compteur': 'conges',
+                                                                 'jours': '2,5', 'motif': 'Erreur de saisie'},
+                             format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(D(r.data['solde']), avant + D('2.5'))
+        r = self.client.get(f'/api/api/absences/mouvements/?user={self.agent.pk}&compteur=conges')
+        self.assertEqual(r.data[0]['nature'], 'ajustement')
+        r = self.client.get('/api/api/absences/soldes-salaries/?search=agent')
+        self.assertEqual(r.data['salaries'][0]['soldes']['conges']['solde'], str(avant + D('2.5')))
+
+    def test_reprise_excel(self):
+        from io import BytesIO
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from openpyxl import Workbook
+        wb = Workbook()
+        ws = wb.active
+        ws.append(['Matricule', 'Compteur', 'Solde', 'Date', 'Motif'])
+        ws.append(['AGENT', 'conges', 12.5, timezone.localdate().strftime('%d/%m/%Y'), 'Ancien système'])
+        ws.append(['inconnu', 'conges', 3, None, ''])
+        flux = BytesIO()
+        wb.save(flux)
+        fichier = lambda: SimpleUploadedFile('soldes.xlsx', flux.getvalue())
+        self.en(self.rh)
+        self.assertEqual(self.client.get('/api/api/absences/reprise/').status_code, 200)
+        r = self.client.post('/api/api/absences/reprise/', {'fichier': fichier(), 'enregistrer': '1'})
+        self.assertEqual((r.data['erreurs'], r.data['enregistre']), (1, False))
+        ws.delete_rows(3)
+        flux = BytesIO()
+        wb.save(flux)
+        r = self.client.post('/api/api/absences/reprise/', {'fichier': fichier(), 'enregistrer': '1'})
+        self.assertTrue(r.data['enregistre'], r.data)
+        c = CompteurAbsence.objects.get(code='conges')
+        self.assertEqual(D(compteurs.situation(self.agent, c)['solde']), D('12.5'))
+
+    def test_actualisation_planifiee(self):
+        from . import suivi
+        n, _ = suivi.traiter()
+        self.assertGreater(n, 0)
+        self.assertTrue(MouvementCompteur.objects.filter(user=self.agent).exists())
+
+
+class ConstatTests(AbsenceBase):
+    def setUp(self):
+        super().setUp()
+        self.abs10 = TypeDemande.objects.get(code='ABS10')
+
+    def constater(self, user, attendu=201, **absence):
+        self.en(user)
+        hier = timezone.localdate() - timedelta(days=1)
+        r = self.client.post('/api/api/absences/constats/', {'salarie': self.agent.pk, 'absence': {
+            'type_absence': 'absence_injustifiee', 'debut': str(hier), 'fin': str(hier), **absence}}, format='json')
+        self.assertEqual(r.status_code, attendu, r.data)
+        return r.data
+
+    def test_constat_par_n1_puis_regularisation(self):
+        self.assertEqual(self.constater(self.autre, attendu=403).get('id'), None)
+        c = self.constater(self.chef)
+        constat = Demande.objects.get(pk=c['id'])
+        self.assertEqual((constat.demandeur, constat.cree_par, constat.statut), (self.agent, self.chef, 'en_validation'))
+        self.assertTrue(Notification.objects.filter(destinataire=self.agent, evenement='absence_constatee').exists())
+        self.en(self.agent)
+        self.assertEqual(self.client.get('/api/api/absences/a-regulariser/').data[0]['id'], constat.pk)
+        # Régularisation : absence justifiée sur la même journée (chevauchement toléré avec le constat)
+        hier = str(timezone.localdate() - timedelta(days=1))
+        TypeAbsence.objects.filter(code='autorisation_personnelle').update(validation_rh=False)
+        pk = self.creer_absence(TypeDemande.objects.get(code='ABS05'), type_absence='autorisation_personnelle',
+                                debut=hier, fin=hier, regularise=constat.pk)
+        self.soumettre(pk)
+        self.agir(pk, self.chef)
+        self.assertEqual(Demande.objects.get(pk=constat.pk).statut, 'annulee')
+
+    def test_regularisation_hors_delai(self):
+        c = self.constater(self.chef)
+        Demande.objects.filter(pk=c['id']).update(soumise_le=timezone.now() - timedelta(days=10))
+        hier = str(timezone.localdate() - timedelta(days=1))
+        pk = self.creer_absence(TypeDemande.objects.get(code='ABS05'), type_absence='autorisation_personnelle',
+                                debut=hier, fin=hier, regularise=c['id'])
+        self.assertIn('délai de régularisation', str(self.soumettre(pk, attendu=400)))
+
+    def test_constat_par_n1_desactive(self):
+        p = ParametresAbsence.charger()
+        p.constat_par_n_plus_1 = False
+        p.save()
+        self.constater(self.chef, attendu=403)
+        self.constater(self.rh)
+
+
+class CalendrierEquipeTests(AbsenceBase):
+    def test_equipe_voit_et_confidentialite(self):
+        debut = timezone.localdate() - timedelta(days=1)
+        pk = self.creer_absence(self.abs02, type_absence='maladie', debut=str(debut), fin=str(debut))
+        self.soumettre(pk)
+        du = str(debut.replace(day=1))
+        # Collègue de même N+1 : voit l'absence, sous le libellé de la catégorie
+        self.en(self.autre)
+        r = self.client.get(f'/api/api/absences/calendrier/?du={du}&au={debut}')
+        ab = [a for a in r.data['absences'] if a['user'] == self.agent.pk]
+        self.assertEqual(ab[0]['libelle'], self.abs02.libelle)
+        self.assertIsNone(ab[0]['id'])
+        # Visibilité « ses propres absences » : plus rien
+        p = ParametresAbsence.charger()
+        p.calendrier_visibilite = 'aucun'
+        p.save()
+        r = self.client.get(f'/api/api/absences/calendrier/?du={du}&au={debut}')
+        self.assertFalse([a for a in r.data['absences'] if a['user'] == self.agent.pk])
+        # Le N+1 garde la vue de son équipe ? non : réglage « aucun » ; les RH voient tout
+        self.en(self.rh)
+        r = self.client.get(f'/api/api/absences/calendrier/?du={du}&au={debut}')
+        self.assertEqual([a['libelle'] for a in r.data['absences'] if a['user'] == self.agent.pk], ['Maladie ordinaire'])
+
+
+class RapportsTests(AbsenceBase):
+    def test_export_paie_et_statistiques(self):
+        TypeAbsence.objects.filter(code='sans_solde').update(validation_rh=False)
+        debut = lundi_prochain()
+        pk = self.creer_absence(TypeDemande.objects.get(code='ABS07'), type_absence='sans_solde',
+                                debut=str(debut), fin=str(debut + timedelta(days=1)))
+        self.soumettre(pk)
+        self.agir(pk, self.chef)
+        du, au = debut.replace(day=1), debut + timedelta(days=40)
+        self.en(self.agent)
+        self.assertEqual(self.client.get(f'/api/api/absences/export-paie/?du={du}&au={au}').status_code, 403)
+        self.en(self.rh)
+        r = self.client.get(f'/api/api/absences/export-paie/?du={du}&au={au}')
+        self.assertEqual(r.status_code, 200)
+        from io import BytesIO
+        from openpyxl import load_workbook
+        ws = load_workbook(BytesIO(r.content)).worksheets[0]
+        ligne = [c.value for c in ws[2]]
+        attendu = float(calendrier.duree(debut, debut + timedelta(days=1), 'ouvrable'))
+        self.assertEqual((ligne[0], ligne[12], ligne[16]), ('agent', attendu, attendu))
+        r = self.client.get(f'/api/api/absences/statistiques/?du={du}&au={au}')
+        self.assertEqual(D(r.data['jours_absence']), D(str(attendu)))
+        self.assertEqual(r.data['par_categorie'][0]['libelle'], 'Absences sans solde')
+
+
+class JustificatifTests(AbsenceBase):
+    def test_rappel_puis_alerte_rh_et_piece_au_retour(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from . import suivi
+        TypeAbsence.objects.filter(code='maladie').update(validation_hierarchique=False, validation_rh=False)
+        j = timezone.localdate() - timedelta(days=5)
+        pk = self.creer_absence(self.abs02, type_absence='maladie', debut=str(j), fin=str(j))
+        TypeAbsence.objects.filter(code='maladie').update(delai_a_posteriori_jours=10)
+        self.soumettre(pk)
+        self.assertIn(self.statut(pk), ('approuvee', 'cloturee'))
+        suivi.relancer_justificatifs()
+        self.assertTrue(Notification.objects.filter(demande_id=pk, evenement='justificatif_retard').exists())
+        self.assertTrue(Notification.objects.filter(demande_id=pk, evenement='justificatif_alerte_rh',
+                                                    destinataire=self.rh).exists())
+        n = Notification.objects.count()
+        suivi.relancer_justificatifs()
+        self.assertEqual(Notification.objects.count(), n)     # une seule fois
+        # Le salarié peut joindre le certificat après l'approbation
+        self.en(self.agent)
+        piece = TypeAbsence.objects.get(code='maladie').type_piece_id
+        r = self.client.post(f'/api/api/demandes/{pk}/documents/',
+                             {'fichier': SimpleUploadedFile('certificat.pdf', b'%PDF-1.4 test'), 'type_piece': piece})
+        self.assertEqual(r.status_code, 201, r.data)

@@ -20,6 +20,9 @@ class ExtensionAbsence(Extension):
 
     def avant_soumission(self, demande, d, premiere):
         absence = (demande.donnees or {}).get('absence') or {}
+        if absence.get('constat') and demande.cree_par_id == demande.demandeur_id:
+            raise ErreurMetier({'absence': ["Une absence constatée est enregistrée par le N+1 ou les RH "
+                                             "(Absences › Constater une absence)."]})
         resultat = regles.controler(demande.demandeur, absence, d, demande)
         if resultat['erreurs']:
             raise ErreurMetier({'absence': resultat['erreurs']})
@@ -30,6 +33,8 @@ class ExtensionAbsence(Extension):
 
     def apres_approbation(self, demande, infos=None):
         compteurs.decompter(demande)
+        from . import constats
+        constats.apres_regularisation(demande, infos)
 
     def apres_annulation(self, demande, infos=None):
         compteurs.recrediter(demande)

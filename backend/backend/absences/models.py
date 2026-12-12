@@ -30,6 +30,16 @@ class ParametresAbsence(models.Model):
     # Absences constatées (lot D) : le N+1 peut constater, ainsi que les responsabilités listées
     constat_par_n_plus_1 = models.BooleanField(default=True)
     responsabilites_constat = models.ManyToManyField('api.Responsabilite', blank=True, related_name='+')
+    # Calendrier des absences : qui voit les absences de qui (les RH voient tout)
+    VISIBILITES = [('aucun', 'Ses propres absences seulement'),
+                   ('equipe', 'Son équipe : son N+1, ses collègues de même N+1 et ses collaborateurs'),
+                   ('departement', 'Son département'), ('tous', 'Toute la société')]
+    calendrier_visibilite = models.CharField(max_length=12, choices=VISIBILITES, default='equipe')
+    # Absences en cours de validation affichées (distinguées) dans le calendrier
+    calendrier_en_attente = models.BooleanField(default=True)
+    # Justificatifs à fournir au retour : rappel au salarié N jours avant l'échéance, alerte RH après
+    relance_justificatif_jours = models.PositiveSmallIntegerField(default=1)
+    alerte_rh_justificatif = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -134,6 +144,8 @@ class TypeAbsence(models.Model):
     validation_rh = models.BooleanField(default=True)
     # Type et pièces visibles du salarié, des RH et des administrateurs seulement
     confidentiel = models.BooleanField(default=False)
+    # Affichée dans le calendrier d'équipe (sinon : visible du salarié, de son N+1 et des RH seulement)
+    visible_calendrier = models.BooleanField(default=True)
     # Saisie : demandée par le salarié ou constatée ; régularisation d'un constat
     mode_saisie = models.CharField(max_length=8, choices=SAISIES, default='demande')
     regularisable = models.BooleanField(default=False)

@@ -71,8 +71,8 @@ def ouverture_droits(compteur, user):
     return debut
 
 
-def _creer(user, compteur, periode, d, nature, jours, cle, motif):
-    if not jours:
+def _creer(user, compteur, periode, d, nature, jours, cle, motif, existantes=None):
+    if not jours or (existantes is not None and cle in existantes):
         return
     try:
         with transaction.atomic():
@@ -93,23 +93,26 @@ def actualiser(user, compteur, d=None):
     ouverture = ouverture_droits(compteur, user)
     if not compteur.actif or ouverture is None or ouverture > d:
         return
+    existantes = set(MouvementCompteur.objects.filter(user=user, compteur=compteur).exclude(cle='')
+                     .values_list('cle', flat=True))
     p = periode_de(compteur, user, ouverture)
     precedente = None
     while p <= d:
-        if precedente is not None:
+        if precedente is not None and not {f'report:{p}', f'expiration:{precedente}'} <= existantes:
             reliquat = total(user, compteur, precedente)
             if reliquat:
                 reporte = reliquat
                 if reliquat > 0:
                     reporte = min(reliquat, compteur.report_max) if compteur.report_autorise and \
                         compteur.report_max is not None else (reliquat if compteur.report_autorise else ZERO)
-                _creer(user, compteur, p, p, 'report', reporte, f'report:{p}', f"Report de la période du {precedente:%d/%m/%Y}")
+                _creer(user, compteur, p, p, 'report', reporte, f'report:{p}', f"Report de la période du {precedente:%d/%m/%Y}", existantes=existantes)
                 _creer(user, compteur, precedente, fin_de(precedente), 'expiration', -reliquat, f'expiration:{precedente}',
-                       'Clôture de la période' + (' (reliquat non reporté)' if reporte != reliquat else ''))
+                       'Clôture de la période' + (' (reliquat non reporté)' if reporte != reliquat else ''),
+                       existantes=existantes)
         debut_droits = max(p, ouverture)
         if compteur.mode == 'dotation':
             _creer(user, compteur, p, debut_droits, 'dotation', compteur.droit, f'dotation:{p}',
-                   f"Dotation de la période du {p:%d/%m/%Y}")
+                   f"Dotation de la période du {p:%d/%m/%Y}", existantes=existantes)
         else:
             m = date(debut_droits.year, debut_droits.month, 1)
             fin_p = fin_de(p)
@@ -119,10 +122,10 @@ def actualiser(user, compteur, d=None):
                     break
                 if fin_mois >= debut_droits:
                     _creer(user, compteur, p, fin_mois, 'acquisition', compteur.droit, f'acquisition:{m:%Y-%m}',
-                           f"Acquisition de {m:%m/%Y}")
+                           f"Acquisition de {m:%m/%Y}", existantes=existantes)
                 m = _ajouter_mois(m, 1)
         _creer(user, compteur, p, debut_droits, 'majoration', majoration(compteur, user, p), f'majoration:{p}',
-               "Majoration d'ancienneté")
+               "Majoration d'ancienneté", existantes=existantes)
         precedente, p = p, _ajouter_mois(p, 12)
 
 
@@ -184,3 +187,48 @@ def _compteur(absence):
     from .models import CompteurAbsence
     code = absence.get('compteur')
     return CompteurAbsence.objects.filter(code=code).first() if code else None
+
+
+def ajuster(user, compteur, jours, motif, auteur, d=None, nature='ajustement'):
+    """Ajustement manuel (RH) de la période en cours : +/- jours, motif obligatoire."""
+    from workflow.erreurs import ErreurMetier
+    motif = (motif or '').strip()
+    if not motif:
+        raise ErreurMetier({'motif': "Le motif de l'ajustement est obligatoire."})
+    jours = Decimal(str(jours))
+    if not jours:
+        raise ErreurMetier({'jours': 'Indiquez un nombre de jours différent de zéro.'})
+    d = d or timezone.localdate()
+    actualiser(user, compteur, d)
+    return MouvementCompteur.objects.create(user=user, compteur=compteur, periode=periode_de(compteur, user, d),
+                                            date=d, nature=nature, jours=jours, auteur=auteur, motif=motif[:255])
+
+
+def reprendre(user, compteur, solde, d, auteur, motif=''):
+    """
+    Reprise d'un solde connu à la date d (ex. solde issu de l'ancien système) :
+    un mouvement « reprise » amène le solde de la période à cette valeur. Les
+    droits générés ensuite (acquisitions, dotations) s'y ajoutent.
+    """
+    actualiser(user, compteur, d)
+    p = periode_de(compteur, user, d)
+    ecart = Decimal(str(solde)) - total(user, compteur, p)
+    if not ecart:
+        return None
+    return MouvementCompteur.objects.create(user=user, compteur=compteur, periode=p, date=d, nature='reprise',
+                                            jours=ecart, auteur=auteur,
+                                            motif=(motif or f"Reprise du solde : {solde} au {d:%d/%m/%Y}")[:255])
+
+
+def actualiser_tous(d=None):
+    """Génère les droits du jour pour tous les salariés actifs (tâche planifiée)."""
+    from django.contrib.auth import get_user_model
+    from .models import CompteurAbsence
+    d = d or timezone.localdate()
+    compteurs = list(CompteurAbsence.objects.filter(actif=True).prefetch_related('majorations'))
+    n = 0
+    for u in get_user_model().objects.filter(is_active=True, is_superuser=False):
+        for c in compteurs:
+            actualiser(u, c, d)
+            n += 1
+    return n
