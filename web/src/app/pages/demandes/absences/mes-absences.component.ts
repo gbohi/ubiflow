@@ -24,11 +24,14 @@ export class MesAbsencesComponent implements OnInit {
   chargement = true;
 
   ngOnInit(): void {
-    this.service.referentiel().subscribe(r => this.ref = r);
     this.service.aRegulariser().subscribe(a => this.aRegulariser = a);
-    this.service.soldes().subscribe({
-      next: s => { this.soldes = s; this.chargement = false; this.choisir(s[0]?.compteur ?? ''); },
-      error: () => this.chargement = false,
+    this.service.referentiel().subscribe(r => {
+      this.ref = r;
+      if (!r.soldes_actifs) { this.chargement = false; return; }   // gestion des soldes désactivée
+      this.service.soldes().subscribe({
+        next: s => { this.soldes = s; this.chargement = false; this.choisir(s[0]?.compteur ?? ''); },
+        error: () => this.chargement = false,
+      });
     });
   }
 

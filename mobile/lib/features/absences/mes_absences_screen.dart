@@ -32,6 +32,8 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
   List<Map<String, dynamic>> _mouvements = [];
   String _compteur = '';
   String? _erreur;
+  /// Gestion des soldes activée (paramètres généraux)
+  bool _soldesActifs = true;
 
   @override
   void initState() {
@@ -41,7 +43,12 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
 
   Future<void> _charger() async {
     try {
-      final r = await Future.wait([absencesService.soldes(), absencesService.aRegulariser()]);
+      final ref = await absencesService.referentiel(frais: true);
+      _soldesActifs = ref['soldes_actifs'] != false;
+      final r = await Future.wait([
+        _soldesActifs ? absencesService.soldes() : Future.value(<Map<String, dynamic>>[]),
+        absencesService.aRegulariser(),
+      ]);
       if (!mounted) return;
       setState(() {
         _soldes = r[0];
@@ -99,7 +106,12 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
                           ),
                           const SizedBox(height: 8),
                         ],
-                        if (soldes.isEmpty)
+                        if (!_soldesActifs)
+                          const BandeauInfo(
+                              icone: Icons.info_outline_rounded,
+                              ton: TonPastille.gris,
+                              texte: "Les soldes d'absences ne sont pas gérés dans l'application pour le moment.")
+                        else if (soldes.isEmpty)
                           const EmptyState(icon: Icons.event_available_outlined, title: 'Aucun compteur')
                         else
                           for (final s in soldes) ...[

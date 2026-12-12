@@ -50,6 +50,8 @@ def relancer_justificatifs(d=None):
     from demandes.models import Demande
     d = d or timezone.localdate()
     params = ParametresAbsence.charger()
+    if not params.module_actif:
+        return 0
     types = {t.code: t for t in TypeAbsence.objects.select_related('type_piece')
              .filter(justificatif='obligatoire', moment_justificatif='retour', delai_justificatif_jours__isnull=False)}
     if not types:

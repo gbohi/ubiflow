@@ -20,4 +20,6 @@ export interface MenuItem {
      * incluse et tant que l'utilisateur n'a pas ouvert la page (sidebar).
      */
     isNew?: boolean | string;
+    /** Entrée d'un module activable (masquée quand le module est désactivé) */
+    module?: 'absences';
 }

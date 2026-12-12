@@ -177,7 +177,7 @@ def controler(demandeur, absence, d, demande=None):
     # Compteur
     solde = None
     # Compteur inactif : soldes non gérés pour ce type (ni contrôle ni décompte)
-    if t.compteur and t.compteur.actif:
+    if t.compteur and t.compteur.actif and ParametresAbsence.soldes_en_service():
         solde = compteurs.situation(demandeur, t.compteur, d, sauf=getattr(demande, 'pk', None))
         if not solde['ouvert']:
             erreurs.append(f"{t.compteur.libelle} : aucun droit ouvert pour le moment.")

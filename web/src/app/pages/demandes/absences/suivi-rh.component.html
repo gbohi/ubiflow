@@ -5,8 +5,10 @@
   </app-page-entete>
 
   <ul class="nav nav-pills gap-1 mb-3">
+    @if (soldesActifs) {
     <li class="nav-item"><button type="button" class="nav-link" [class.active]="onglet === 'soldes'" (click)="onglet = 'soldes'"><i class="ri-scales-3-line me-1"></i>Soldes</button></li>
     <li class="nav-item"><button type="button" class="nav-link" [class.active]="onglet === 'reprise'" (click)="onglet = 'reprise'"><i class="ri-file-upload-line me-1"></i>Reprise des soldes</button></li>
+    }
     <li class="nav-item"><button type="button" class="nav-link" [class.active]="onglet === 'paie'" (click)="onglet = 'paie'"><i class="ri-file-excel-2-line me-1"></i>Export paie</button></li>
     <li class="nav-item"><button type="button" class="nav-link" [class.active]="onglet === 'stats'" (click)="onglet = 'stats'; stats || chargerStats()"><i class="ri-bar-chart-2-line me-1"></i>Statistiques</button></li>
   </ul>

@@ -422,3 +422,45 @@ class JustificatifTests(AbsenceBase):
                              {'fichier': SimpleUploadedFile('certificat.pdf', b'%PDF-1.4 test'), 'type_piece': piece})
         self.assertEqual(r.status_code, 201, r.data)
         self.assertTrue(self.client.get(f'/api/api/demandes/{pk}/').data['absence']['justificatif']['fourni'])
+
+
+class ActivationTests(AbsenceBase):
+    def regler(self, **valeurs):
+        ParametresAbsence.objects.update(**valeurs)
+
+    def test_module_desactive(self):
+        debut = timezone.localdate() + timedelta(days=30)
+        en_cours = self.creer_absence(self.abs01, type_absence='conge_paye', debut=str(debut), fin=str(debut))
+        self.regler(module_actif=False)
+        self.en(self.agent)
+        # Catégories d'absence retirées du choix, saisie et soumission refusées, écrans fermés
+        codes = [t['code'] for t in self.client.get('/api/api/types-demande/').data]
+        self.assertNotIn('ABS01', codes)
+        self.assertIn('ABS01', [t['code'] for t in self.client.get('/api/api/types-demande/?tous=1').data])
+        self.creer_absence(self.abs01, attendu=400, type_absence='conge_paye', debut=str(debut), fin=str(debut))
+        self.assertIn('désactivé', str(self.soumettre(en_cours, attendu=400)))
+        for url in ('calendrier', 'soldes', 'a-regulariser'):
+            self.assertEqual(self.client.get(f'/api/api/absences/{url}/').status_code, 403, url)
+        r = self.client.get('/api/api/absences/referentiel/').data
+        self.assertEqual((r['module_actif'], r['soldes_actifs']), (False, False))
+        # Le paramétrage reste accessible au gestionnaire RH pour le réactiver
+        self.en(self.user('grh', groupes=('gestionnaire_rh',)))
+        r = self.client.put('/api/api/absences/parametres/', {'module_actif': True}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.en(self.agent)
+        self.soumettre(en_cours)
+
+    def test_soldes_desactives(self):
+        self.regler(soldes_actifs=False)
+        TypeAbsence.objects.filter(code='conge_paye').update(validation_hierarchique=False, validation_rh=False)
+        debut = timezone.localdate() + timedelta(days=60)
+        # Au-delà de tout solde : acceptée, rien n'est décompté ni généré
+        pk = self.creer_absence(self.abs01, type_absence='conge_paye', debut=str(debut), fin=str(debut + timedelta(days=45)))
+        self.soumettre(pk)
+        self.assertFalse(MouvementCompteur.objects.exists())
+        from . import suivi
+        self.assertEqual(suivi.traiter()[0], 0)
+        self.en(self.agent)
+        self.assertEqual(self.client.get('/api/api/absences/soldes/').status_code, 403)
+        self.assertEqual(self.client.get('/api/api/absences/calendrier/').status_code, 200)
+        self.assertFalse(self.client.get('/api/api/absences/referentiel/').data['soldes_actifs'])

@@ -56,6 +56,8 @@ def peut_constater(user, salarie, d=None):
 
 def constater(user, salarie_id, saisie, infos=None):
     """Crée et soumet le constat. Renvoie la demande."""
+    if not ParametresAbsence.module_en_service():
+        raise Interdit("Le module Absences est désactivé.")
     salarie = get_object_or_404(get_user_model(), pk=salarie_id, is_active=True)
     if not peut_constater(user, salarie):
         raise Interdit("Vous ne pouvez pas constater l'absence de ce collaborateur.")

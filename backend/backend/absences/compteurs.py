@@ -15,7 +15,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from .models import MouvementCompteur
+from .models import MouvementCompteur, ParametresAbsence
 
 ZERO = Decimal('0')
 
@@ -164,7 +164,7 @@ def decompter(demande, auteur=None):
     """Absence approuvée : prise sur le compteur de son type (période en cours)."""
     a = (demande.donnees or {}).get('absence') or {}
     compteur = _compteur(a)
-    if compteur is None or not compteur.actif \
+    if compteur is None or not compteur.actif or not ParametresAbsence.soldes_en_service() \
             or MouvementCompteur.objects.filter(demande=demande, nature='prise').exists():
         return
     d = timezone.localdate()
@@ -229,6 +229,8 @@ def actualiser_tous(d=None):
     """Génère les droits du jour pour tous les salariés actifs (tâche planifiée)."""
     from django.contrib.auth import get_user_model
     from .models import CompteurAbsence
+    if not ParametresAbsence.soldes_en_service():
+        return 0
     d = d or timezone.localdate()
     compteurs = list(CompteurAbsence.objects.filter(actif=True).prefetch_related('majorations'))
     n = 0

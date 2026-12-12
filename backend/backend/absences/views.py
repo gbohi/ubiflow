@@ -27,6 +27,21 @@ from .serializers import (CategorieAbsenceSerializer, CompteurAbsenceSerializer,
                           TypeAbsenceSerializer)
 
 
+class ModuleActif(permissions.BasePermission):
+    """Écrans du module : indisponibles quand le module Absences est désactivé."""
+    message = "Le module Absences est désactivé (Paramètres › Absences)."
+
+    def has_permission(self, request, view):
+        return ParametresAbsence.module_en_service()
+
+
+class SoldesActifs(permissions.BasePermission):
+    message = "La gestion des soldes d'absences est désactivée (Paramètres › Absences)."
+
+    def has_permission(self, request, view):
+        return ParametresAbsence.soldes_en_service()
+
+
 class LectureConnecteEcritureRH(permissions.BasePermission):
     message = "Modification réservée aux gestionnaires RH et aux administrateurs."
 
@@ -95,6 +110,7 @@ class ReferentielAbsenceView(APIView):
         from .models import UNITES, MouvementCompteur
         liste = lambda choix: [{'code': c, 'libelle': l} for c, l in choix]
         T, C = TypeAbsence, CompteurAbsence
+        params = ParametresAbsence.charger()
         return Response({
             'unites': liste(UNITES), 'modes_duree': liste(T.MODES_DUREE), 'remunerations': liste(T.REMUNERATIONS),
             'publics': liste(T.PUBLICS), 'justificatifs': liste(T.JUSTIFICATIFS), 'moments': liste(T.MOMENTS),
@@ -105,12 +121,13 @@ class ReferentielAbsenceView(APIView):
             'visibilites': liste(ParametresAbsence.VISIBILITES),
             'est_rh': est_rh(request.user), 'peut_parametrer': peut_parametrer(request.user),
             'peut_constater': bool(constats.constatables(request.user)),
+            'module_actif': params.module_actif, 'soldes_actifs': params.module_actif and params.soldes_actifs,
         })
 
 
 class CalculerAbsenceView(APIView):
     """Aperçu pendant la saisie : durée, règles du type, solde du compteur (rien n'est enregistré)."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, ModuleActif]
 
     def post(self, request):
         categorie = get_object_or_404(TypeDemande, pk=request.data.get('categorie'), famille='absence')
@@ -143,7 +160,7 @@ class CalculerAbsenceView(APIView):
 
 class SoldesView(APIView):
     """Situation des compteurs actifs d'un salarié (le sien ; RH pour tout salarié)."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, SoldesActifs]
 
     def get(self, request):
         user = request.user
@@ -186,7 +203,7 @@ def _periode(request):
 
 class MouvementsView(APIView):
     """Mouvements d'un compteur (les siens ; RH pour tout salarié)."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, SoldesActifs]
 
     def get(self, request):
         from .models import MouvementCompteur
@@ -204,7 +221,7 @@ class MouvementsView(APIView):
 
 
 class AjustementView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, SoldesActifs]
 
     def post(self, request):
         from audit.services import journaliser
@@ -224,7 +241,7 @@ class AjustementView(APIView):
 
 class SoldesSalariesView(APIView):
     """Soldes de tous les salariés actifs (RH)."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, SoldesActifs]
 
     def get(self, request):
         from api import organisation as org
@@ -246,7 +263,7 @@ class SoldesSalariesView(APIView):
 
 class RepriseView(APIView):
     """GET : modèle Excel ; POST {fichier, enregistrer} : contrôle puis reprise des soldes (RH)."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, SoldesActifs]
 
     def get(self, request):
         from django.http import HttpResponse
@@ -272,7 +289,7 @@ class RepriseView(APIView):
 
 class ConstatsView(APIView):
     """GET : salariés dont on peut constater l'absence ; POST {salarie, absence} : constat."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, ModuleActif]
 
     def get(self, request):
         return Response([{'id': u.pk, 'nom': f"{u.prenom} {u.nom}".strip(), 'matricule': u.username}
@@ -286,14 +303,14 @@ class ConstatsView(APIView):
 
 
 class ARegulariserView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, ModuleActif]
 
     def get(self, request):
         return Response(constats.a_regulariser(request.user))
 
 
 class CalendrierView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, ModuleActif]
 
     def get(self, request):
         du, au = _periode(request)

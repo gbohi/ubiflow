@@ -11,8 +11,13 @@ List<Map<String, dynamic>> _liste(dynamic data) =>
 class AbsencesService {
   Map<String, dynamic>? _referentiel;
 
-  Future<Map<String, dynamic>> referentiel() async =>
-      _referentiel ??= Map<String, dynamic>.from((await apiClient.get('/absences/referentiel/')).data as Map);
+  /// [frais] : relu du serveur (activation du module et des soldes, droits de l'utilisateur connecté)
+  Future<Map<String, dynamic>> referentiel({bool frais = false}) async {
+    if (frais || _referentiel == null) {
+      _referentiel = Map<String, dynamic>.from((await apiClient.get('/absences/referentiel/')).data as Map);
+    }
+    return _referentiel!;
+  }
 
   Future<Map<String, dynamic>> parametres() async =>
       Map<String, dynamic>.from((await apiClient.get('/absences/parametres/')).data as Map);

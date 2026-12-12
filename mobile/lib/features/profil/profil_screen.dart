@@ -9,6 +9,7 @@ import '../../shared/theme/app_theme.dart';
 import '../../shared/providers/app_provider.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/services/auth_service.dart';
+import '../../core/services/absences_service.dart';
 import 'change_password_screen.dart';
 import '../absences/calendrier_absences_screen.dart';
 import '../absences/mes_absences_screen.dart';
@@ -33,6 +34,17 @@ class _ProfilScreenState extends State<ProfilScreen> {
     final personne = n1?['personne'] as Map?;
     return personne == null ? null : personne['nom_complet'] as String?;
   }).catchError((Object _) => null);
+
+  /// Module Absences activé (entrées « Mes absences » et calendrier)
+  bool _absences = false;
+
+  @override
+  void initState() {
+    super.initState();
+    absencesService.referentiel(frais: true).then((r) {
+      if (mounted) setState(() => _absences = r['module_actif'] != false);
+    }).catchError((Object _) {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -179,6 +191,7 @@ class _ProfilScreenState extends State<ProfilScreen> {
                               ? '…'
                               : (snap.data ?? 'Non déterminé')),
                     ),
+                    if (_absences) ...[
                     _Ligne(
                       icone: Icons.event_available_outlined,
                       titre: 'Mes absences',
@@ -191,6 +204,7 @@ class _ProfilScreenState extends State<ProfilScreen> {
                       onTap: () => Navigator.push(context,
                           MaterialPageRoute(builder: (_) => const CalendrierAbsencesScreen())),
                     ),
+                    ],
                     _Ligne(
                       icone: Icons.person_add_alt_outlined,
                       titre: 'Mes délégations',

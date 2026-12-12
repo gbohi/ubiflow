@@ -16,6 +16,7 @@ export interface Referentiel {
   unites: Choix[]; modes_duree: Choix[]; remunerations: Choix[]; publics: Choix[]; justificatifs: Choix[];
   moments: Choix[]; saisies: Choix[]; modes_compteur: Choix[]; periodes: Choix[]; natures_mouvement: Choix[];
   moments_debut: Choix[]; moments_fin: Choix[]; visibilites: Choix[]; est_rh: boolean; peut_parametrer: boolean; peut_constater: boolean;
+  module_actif: boolean; soldes_actifs: boolean;
 }
 
 export interface CategorieAbsence {
@@ -51,6 +52,7 @@ export interface ParametresAbsence {
   jours_ouvrables: number[]; jours_ouvres: number[]; demi_journees: boolean; responsabilites_rh: number[];
   constat_par_n_plus_1: boolean; responsabilites_constat: number[]; calendrier_visibilite: string;
   calendrier_en_attente: boolean; relance_justificatif_jours: number; alerte_rh_justificatif: boolean; updated_at?: string;
+  module_actif: boolean; soldes_actifs: boolean;
 }
 
 export interface Solde {
@@ -98,6 +100,9 @@ export class AbsencesService {
   private referentiel$?: Observable<Referentiel>;
 
   constructor(private http: HttpClient) {}
+
+  /** Après un changement des paramètres (module, soldes) : relire le référentiel */
+  oublierReferentiel(): void { this.referentiel$ = undefined; }
 
   referentiel(): Observable<Referentiel> {
     return this.referentiel$ ??= this.http.get<Referentiel>(`${this.api}/absences/referentiel/`).pipe(shareReplay(1));

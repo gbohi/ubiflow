@@ -8,7 +8,7 @@ from demandes.extensions import Extension
 from workflow.erreurs import ErreurMetier
 
 from . import compteurs, regles
-from .models import TypeAbsence
+from .models import ParametresAbsence, TypeAbsence
 
 CHAMPS_SENSIBLES = ('type_absence', 'debut', 'debut_moment', 'fin', 'fin_moment', 'duree')
 
@@ -16,6 +16,9 @@ CHAMPS_SENSIBLES = ('type_absence', 'debut', 'debut_moment', 'fin', 'fin_moment'
 class ExtensionAbsence(Extension):
 
     def valider(self, type_demande, donnees, complet):
+        if not ParametresAbsence.module_en_service():
+            raise ErreurMetier({'absence': ["Le module Absences est désactivé : aucune absence ne peut être "
+                                             "saisie ni soumise pour le moment."]})
         return {'absence': regles.normaliser(type_demande, donnees.get('absence'), complet)}
 
     def avant_soumission(self, demande, d, premiere):

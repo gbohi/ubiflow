@@ -4,6 +4,7 @@ import { MenuItem } from './menu.model';
 import { MENU } from './menu';
 import { filtrerMenu } from '../../core/helpers/roles';
 import { TokenStorageService } from '../../core/services/token-storage.service';
+import { AbsencesService } from '../../core/services/absences/absences.service';
 import { Router, NavigationEnd } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 
@@ -20,7 +21,8 @@ export class SidebarComponent {
   @Output() mobileMenuButtonClicked = new EventEmitter();
   lastroute: any;
 
-  constructor(private router: Router, public translate: TranslateService, private tokenStorage: TokenStorageService) {
+  constructor(private router: Router, public translate: TranslateService, private tokenStorage: TokenStorageService,
+              private absences: AbsencesService) {
     translate.setDefaultLang('fr');
   }
 
@@ -35,6 +37,11 @@ export class SidebarComponent {
     try { this.pagesVues = new Set(JSON.parse(localStorage.getItem(this.clePagesVues) || '[]')); } catch { this.pagesVues = new Set(); }
     this.marquerVue(this.router.url);
     this.menuItems = filtrerMenu(MENU, user);
+    // Module Absences désactivé : ses entrées disparaissent du menu
+    this.absences.referentiel().subscribe({
+      next: r => { if (!r.module_actif) this.menuItems = filtrerMenu(MENU.filter(i => i.module !== 'absences'), user); },
+      error: () => {},
+    });
 
     this.router.events.subscribe((event) => {
       if (event instanceof NavigationEnd) this.marquerVue(event.urlAfterRedirects);

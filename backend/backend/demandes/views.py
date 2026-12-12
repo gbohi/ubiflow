@@ -82,6 +82,10 @@ class TypeDemandeViewSet(_JournalMixin, viewsets.ModelViewSet):
         qs = TypeDemande.objects.prefetch_related('champs', 'exigences__type_piece')
         if self.request.query_params.get('tous') != '1':
             qs = qs.filter(actif=True)
+            # Module Absences désactivé : ses catégories ne sont plus proposées
+            from absences.models import ParametresAbsence
+            if not ParametresAbsence.module_en_service():
+                qs = qs.exclude(famille='absence')
         return qs
 
 

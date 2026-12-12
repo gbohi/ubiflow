@@ -154,7 +154,7 @@ class CompteurAbsenceSerializer(serializers.ModelSerializer):
 class ParametresAbsenceSerializer(serializers.ModelSerializer):
     class Meta:
         model = ParametresAbsence
-        fields = ['jours_ouvrables', 'jours_ouvres', 'demi_journees', 'responsabilites_rh', 'constat_par_n_plus_1',
+        fields = ['module_actif', 'soldes_actifs', 'jours_ouvrables', 'jours_ouvres', 'demi_journees', 'responsabilites_rh', 'constat_par_n_plus_1',
                   'responsabilites_constat', 'calendrier_visibilite', 'calendrier_en_attente',
                   'relance_justificatif_jours', 'alerte_rh_justificatif', 'updated_at']
 

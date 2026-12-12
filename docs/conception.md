@@ -1113,6 +1113,21 @@ Tout est paramétrable dans **Paramètres › Absences** (administrateurs et rô
 | Type | `TypeAbsence` (40 types livrés, à valider par les RH) | Durée libre / plafonnée / fixe par événement, unité (jour ouvrable, ouvré, calendaire), demi-journée, compteur décompté, rémunération (maintenue, partielle avec %, sans solde), ancienneté minimale, public (tous, F, M), justificatif (aucun, facultatif, obligatoire ; pièce attendue ; à la demande ou au retour avec délai), prévenance, déclaration a posteriori et son délai, validation N+1 et RH, confidentialité, saisie (demandée ou constatée, régularisation et son délai) |
 | Compteur | `CompteurAbsence` + `MajorationCompteur` | Dotation par période ou acquisition par mois de présence, droit, unité, période (civile, mois de début, anniversaire d'embauche), ancienneté minimale, report (plafonné ou non), solde négatif, date de début, majorations d'ancienneté |
 
+**Activation** (Paramètres › Absences › Paramètres généraux, gestionnaire RH
+ou administrateur) :
+- `module_actif` : désactivé, les catégories d'absence ne sont plus proposées,
+  toute saisie ou soumission d'absence est refusée, les menus et écrans
+  Absences sont masqués (web et mobile) et les tâches planifiées du module
+  (droits, relances) sont suspendues. Les demandes déjà en validation peuvent
+  être traitées, l'historique, l'export paie et les statistiques restent
+  disponibles, et le paramétrage reste accessible pour réactiver.
+- `soldes_actifs` (interrupteur général des soldes) : désactivé, aucun droit
+  généré, aucun contrôle de solde, aucun décompte ; soldes, mouvements,
+  ajustements et reprise sont masqués. Pour un seul compteur, son
+  interrupteur « Actif » a le même effet. Les mouvements passés sont
+  conservés ; à la réactivation, les droits manquants sont regénérés, mais
+  les absences approuvées entre-temps ne sont pas décomptées (ajustement RH).
+
 Paramètres généraux (`ParametresAbsence`) : jours ouvrables (lundi-samedi
 livrés), jours ouvrés, demi-journées autorisées, responsabilités « RH »
 (étape RH et accès aux absences confidentielles), constat par le N+1 et/ou

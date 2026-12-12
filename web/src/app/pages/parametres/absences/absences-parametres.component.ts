@@ -44,6 +44,8 @@ export class AbsencesParametresComponent implements OnInit {
   types: TypeAbsence[] = [];
   compteurs: CompteurAbsence[] = [];
   parametres?: ParametresAbsence;
+  /** Activation enregistrée (module, soldes) : un changement modifie les menus */
+  private activation = '';
   typesPieces: { id: number; libelle: string }[] = [];
   responsabilites: { id: number; libelle: string }[] = [];
   filtreCategorie: number | null = null;
@@ -73,7 +75,7 @@ export class AbsencesParametresComponent implements OnInit {
     this.service.categories().subscribe(c => this.categories = c);
     this.service.types().subscribe(t => this.types = t);
     this.service.compteurs().subscribe(c => this.compteurs = c);
-    this.service.parametres().subscribe(p => this.parametres = p);
+    this.service.parametres().subscribe(p => { this.parametres = p; this.activation = `${p.module_actif}/${p.soldes_actifs}`; });
   }
 
   get typesFiltres(): TypeAbsence[] {
@@ -174,7 +176,15 @@ export class AbsencesParametresComponent implements OnInit {
     this.enCours = true;
     this.erreurs = null;
     this.service.enregistrerParametres(this.parametres).subscribe({
-      next: p => { this.enCours = false; this.parametres = p; this.toast.success('Paramètres enregistrés.'); },
+      next: p => {
+        this.enCours = false;
+        const changement = `${p.module_actif}/${p.soldes_actifs}` !== this.activation;
+        this.activation = `${p.module_actif}/${p.soldes_actifs}`;
+        this.parametres = p;
+        this.service.oublierReferentiel();
+        this.toast.success(changement ? 'Paramètres enregistrés. Les menus seront mis à jour au prochain chargement de la page.'
+                                      : 'Paramètres enregistrés.');
+      },
       error: (e: any) => { this.enCours = false; this.erreurs = e?.champs ?? null; this.toast.error(messageErreur(e, 'Vérifiez la saisie.')); },
     });
   }

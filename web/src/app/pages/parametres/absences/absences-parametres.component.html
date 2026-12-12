@@ -11,6 +11,17 @@
     }
   </app-page-entete>
 
+  @if (parametres && !parametres.module_actif) {
+    <div class="alert alert-warning d-flex align-items-center gap-2" data-test="module-inactif">
+      <i class="ri-pause-circle-line fs-5"></i>
+      <div>Le module Absences est <b>désactivé</b> : les salariés ne peuvent plus saisir d'absence et les écrans Absences sont masqués.
+        Réactivez-le dans « Paramètres généraux ».</div>
+    </div>
+  } @else if (parametres && !parametres.soldes_actifs) {
+    <div class="alert alert-info d-flex align-items-center gap-2"><i class="ri-information-line fs-5"></i>
+      <div>La gestion des soldes est <b>désactivée</b> : aucun droit n'est généré, aucun solde n'est contrôlé ni décompté.</div></div>
+  }
+
   <ul class="nav nav-pills gap-1 mb-3">
     <li class="nav-item"><button type="button" class="nav-link" [class.active]="onglet === 'categories'" (click)="onglet = 'categories'"><i class="ri-folders-line me-1"></i>Catégories</button></li>
     <li class="nav-item"><button type="button" class="nav-link" [class.active]="onglet === 'types'" (click)="onglet = 'types'"><i class="ri-list-settings-line me-1"></i>Types d'absence</button></li>
@@ -114,6 +125,27 @@
 
   @if (onglet === 'general' && parametres) {
     <div class="lst-carte p-3">
+      <h6>Activation</h6>
+      <div class="row g-3 mb-4 pb-3 border-bottom">
+        <div class="col-lg-6">
+          <div class="form-check form-switch">
+            <input id="ab-mod" class="form-check-input" type="checkbox" [(ngModel)]="parametres.module_actif" [disabled]="!ecriture">
+            <label class="form-check-label fw-semibold" for="ab-mod">Module Absences activé</label></div>
+          <div class="form-text">Désactivé : plus aucune absence ne peut être saisie ni soumise (web et mobile), les écrans et menus Absences
+            sont masqués, les droits et relances automatiques sont suspendus. Les demandes déjà en cours de validation peuvent être
+            traitées, l'historique reste consultable et ce paramétrage reste accessible.</div>
+        </div>
+        <div class="col-lg-6">
+          <div class="form-check form-switch">
+            <input id="ab-sol" class="form-check-input" type="checkbox" [(ngModel)]="parametres.soldes_actifs"
+                   [disabled]="!ecriture || !parametres.module_actif">
+            <label class="form-check-label fw-semibold" for="ab-sol">Gestion des soldes activée</label></div>
+          <div class="form-text">Désactivée (pour tous les compteurs) : aucun droit généré, aucun contrôle de solde, aucun décompte ;
+            les soldes sont masqués. Les mouvements passés sont conservés ; à la réactivation, les droits manquants sont regénérés
+            (les absences approuvées entre-temps ne sont pas décomptées : à ajuster si besoin). Pour un seul compteur, utilisez son
+            interrupteur « Actif ».</div>
+        </div>
+      </div>
       <div class="row g-4">
         <div class="col-lg-6">
           <h6>Jours ouvrables <small class="text-muted">(unité « jour ouvrable »)</small></h6>

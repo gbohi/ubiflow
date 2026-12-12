@@ -29,6 +29,8 @@ export class SuiviRhComponent implements OnInit {
   readonly nombre = nombreFr;
   onglet: 'soldes' | 'reprise' | 'paie' | 'stats' = 'soldes';
   departements: any[] = [];
+  /** Gestion des soldes activée (onglets Soldes et Reprise) */
+  soldesActifs = true;
 
   // Soldes
   soldes?: SoldesSalaries;
@@ -54,7 +56,10 @@ export class SuiviRhComponent implements OnInit {
 
   ngOnInit(): void {
     this.organisation.departementsTous().subscribe(d => this.departements = d);
-    this.chargerSoldes();
+    this.service.referentiel().subscribe(r => {
+      this.soldesActifs = r.soldes_actifs;
+      if (r.soldes_actifs) this.chargerSoldes(); else this.onglet = 'paie';
+    });
   }
 
   // ── Soldes ──

@@ -20,6 +20,11 @@ JOURS_SEMAINE = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'd
 
 class ParametresAbsence(models.Model):
     """Réglages généraux du module (une seule ligne)."""
+    # Module activé : désactivé, aucune absence ne peut être saisie ni soumise, les écrans sont masqués
+    # (les demandes déjà engagées restent consultables et peuvent finir leur circuit)
+    module_actif = models.BooleanField(default=True)
+    # Gestion des soldes (interrupteur général) : désactivée, ni droits générés, ni contrôle, ni décompte
+    soldes_actifs = models.BooleanField(default=True)
     # Jours de la semaine comptés comme jours ouvrables / ouvrés (0 = lundi … 6 = dimanche)
     jours_ouvrables = models.JSONField(default=list, blank=True)
     jours_ouvres = models.JSONField(default=list, blank=True)
@@ -51,6 +56,15 @@ class ParametresAbsence(models.Model):
         if obj is None:
             obj = cls.objects.create(jours_ouvrables=[0, 1, 2, 3, 4, 5], jours_ouvres=[0, 1, 2, 3, 4])
         return obj
+
+    @classmethod
+    def module_en_service(cls):
+        return cls.charger().module_actif
+
+    @classmethod
+    def soldes_en_service(cls):
+        p = cls.charger()
+        return p.module_actif and p.soldes_actifs
 
 
 class CompteurAbsence(models.Model):
