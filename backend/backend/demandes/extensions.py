@@ -34,6 +34,9 @@ class Extension:
     def apres_approbation(self, demande, infos=None):
         """Après la dernière validation (ex. annulation de la demande d'origine)."""
 
+    def apres_annulation(self, demande, infos=None):
+        """Après l'annulation d'une demande soumise (ex. compteur d'absence recrédité)."""
+
     def contexte(self, demande):
         """Valeurs supplémentaires pour les conditions du workflow."""
         return {}

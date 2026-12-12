@@ -116,6 +116,34 @@ class DemandeListeSerializer(_EtapeEnCoursMixin, serializers.ModelSerializer):
     def get_demandeur_nom(self, obj):
         return _nom(obj.demandeur)
 
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        if obj.type_demande.famille == 'absence':
+            masquer_absence(obj, data, self.context.get('request'))
+        return data
+
+
+def masquer_absence(obj, data, request):
+    """Absence confidentielle : seuls le salarié, l'initiateur et les RH voient le type, le motif et les pièces."""
+    from absences.acces import voit_detail
+    user = getattr(request, 'user', None)
+    if user is None or voit_detail(obj, user):
+        return
+    a = dict((obj.donnees or {}).get('absence') or {})
+    libelle = a.get('categorie_libelle') or obj.type_demande.libelle
+    data['objet'] = libelle
+    publique = {k: a.get(k) for k in ('categorie', 'categorie_libelle', 'debut', 'debut_moment', 'fin',
+                                       'fin_moment', 'duree', 'unite', 'confidentiel')}
+    publique['type_absence_libelle'] = libelle
+    if 'absence' in data:
+        data['absence'] = publique
+    if 'donnees' in data:
+        data['donnees'] = {'absence': publique}
+    if 'documents' in data:
+        data['documents'] = []
+    if 'calcul' in data:
+        data['calcul'] = None
+
 
 class DemandeEcritureSerializer(serializers.Serializer):
     type_demande = serializers.PrimaryKeyRelatedField(queryset=TypeDemande.objects.all(), required=False)
@@ -124,11 +152,14 @@ class DemandeEcritureSerializer(serializers.Serializer):
     devise = serializers.CharField(max_length=3, allow_blank=True, required=False)
     donnees = serializers.DictField(required=False)
     mission = serializers.DictField(required=False)
+    absence = serializers.DictField(required=False)
     demande_parent = serializers.PrimaryKeyRelatedField(queryset=Demande.objects.all(), required=False, allow_null=True)
 
     def validate(self, attrs):
         if 'mission' in attrs:
             attrs['donnees'] = {**attrs.get('donnees', {}), 'mission': attrs.pop('mission')}
+        if 'absence' in attrs:
+            attrs['donnees'] = {**attrs.get('donnees', {}), 'absence': attrs.pop('absence')}
         return attrs
 
 
@@ -233,6 +264,7 @@ class DemandeDetailSerializer(DemandeListeSerializer):
     type_famille = serializers.ReadOnlyField(source='type_demande.famille')
     type_parametres = serializers.ReadOnlyField(source='type_demande.parametres')
     mission = serializers.SerializerMethodField()
+    absence = serializers.SerializerMethodField()
     calcul = serializers.SerializerMethodField()
     demande_parent_reference = serializers.ReadOnlyField(source='demande_parent.reference')
     demande_parent_type = serializers.ReadOnlyField(source='demande_parent.type_demande.libelle')
@@ -250,7 +282,7 @@ class DemandeDetailSerializer(DemandeListeSerializer):
             'departement', 'departement_libelle', 'agence', 'agence_libelle', 'categorie', 'categorie_libelle',
             'version_numero', 'version_workflow_numero', 'documents', 'commentaires', 'circuit', 'actions',
             'mes_taches', 'origine_copie', 'origine_copie_reference', 'demande_parent', 'motif_annulation',
-            'annulee_le', 'type_famille', 'type_parametres', 'mission', 'calcul', 'demande_parent_reference',
+            'annulee_le', 'type_famille', 'type_parametres', 'mission', 'absence', 'calcul', 'demande_parent_reference',
             'demande_parent_type', 'cloturee_le', 'reglements', 'reversements', 'rattachees', 'synthese',
             'paiement_fractionne', 'cloture', 'montant_retenu', 'groupe', 'porte_frais_communs', 'groupe_demandes']
 
@@ -301,6 +333,9 @@ class DemandeDetailSerializer(DemandeListeSerializer):
 
     def get_mission(self, obj):
         return (obj.donnees or {}).get('mission') if obj.type_demande.famille == 'mission' else None
+
+    def get_absence(self, obj):
+        return (obj.donnees or {}).get('absence') if obj.type_demande.famille == 'absence' else None
 
     def get_calcul(self, obj):
         """Récapitulatif figé de la version soumise (ce que le demandeur a vu)."""

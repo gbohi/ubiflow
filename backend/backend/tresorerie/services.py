@@ -292,6 +292,8 @@ def annuler_definitivement(demande, motif, origine, auteur=None, infos=None, don
     demande.save(update_fields=['statut', 'annulee_le', 'motif_annulation', 'updated_at'])
     moteur.tracer(demande, 'annulation', auteur=auteur, infos=infos, instance=instance,
                   motif=f"Annulée {origine} : {motif}", donnees=donnees)
+    from demandes import extensions
+    extensions.pour(demande.type_demande).apres_annulation(demande, infos)
     du = (demande.montant_paye or 0) - (demande.montant_reverse or 0) - sum(
         r.montant_du for r in demande.reversements.filter(etat='a_percevoir'))
     if du > 0:

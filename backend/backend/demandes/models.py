@@ -38,7 +38,7 @@ class StatutFinancier(models.TextChoices):
 
 class TypeDemande(models.Model):
     FAMILLES = [('simple', 'Simple (formulaire paramétrable)'), ('mission', 'Mission'),
-                ('annulation', "Demande d'annulation")]
+                ('annulation', "Demande d'annulation"), ('absence', 'Absence')]
     MODES_CLOTURE = [('automatique', 'Automatique'), ('demandeur', 'Par le demandeur')]
 
     code = models.CharField(max_length=10, unique=True)

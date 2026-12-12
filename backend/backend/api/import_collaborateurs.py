@@ -51,6 +51,8 @@ COLONNES = [
     ('categorie', 'Catégorie', False, 'Libellé d\'une catégorie de salarié existante'),
     ('vehicule', 'Véhicule personnel', False, 'OUI ou NON'),
     ('matricule_n1', 'Matricule N+1', False, 'Matricule du N+1 désigné, ou AUTO pour le responsable du département'),
+    ('sexe', 'Sexe', False, 'F ou M (absences réservées : maternité…)'),
+    ('date_embauche', "Date d'embauche", False, 'JJ/MM/AAAA (ancienneté, congés)'),
 ]
 CLES = [c[0] for c in COLONNES]
 OUI = {'oui', 'o', 'yes', 'y', '1', 'true', 'vrai', 'x'}
@@ -79,7 +81,21 @@ _ENTETES.update({_norm(cle): cle for cle in CLES})
 _ENTETES.update({'prenom': 'prenom', 'telephone': 'contact', 'service': 'departement',
                  'categorie salarie': 'categorie', 'categorie de salarie': 'categorie',
                  'vehicule': 'vehicule', 'possede vehicule': 'vehicule', 'n+1': 'matricule_n1',
-                 'matricule n 1': 'matricule_n1', 'email': 'email', 'mail': 'email'})
+                 'matricule n 1': 'matricule_n1', 'email': 'email', 'mail': 'email', 'genre': 'sexe',
+                 'date embauche': 'date_embauche', 'embauche': 'date_embauche', "date d'entree": 'date_embauche',
+                 'date entree': 'date_embauche'})
+
+
+def _date_import(valeur):
+    """Date d'un fichier Excel : JJ/MM/AAAA, AAAA-MM-JJ (avec ou sans heure). None si illisible."""
+    from datetime import datetime
+    texte = str(valeur or '').strip()[:19]
+    for fmt in ('%d/%m/%Y', '%Y-%m-%d', '%Y-%m-%d %H:%M:%S', '%d-%m-%Y', '%d.%m.%Y'):
+        try:
+            return datetime.strptime(texte, fmt).date()
+        except ValueError:
+            continue
+    return None
 
 
 def _texte(valeur):
@@ -263,6 +279,16 @@ def _appliquer_ligne(donnees, refs, date_effet, auteur, groupe_employe, deja_vus
             vehicule = False
         else:
             messages.append(f"Véhicule personnel : « {donnees['vehicule']} » (attendu : OUI ou NON).")
+    sexe = ''
+    if donnees.get('sexe'):
+        sexe = {'f': 'F', 'femme': 'F', 'feminin': 'F', 'm': 'M', 'homme': 'M', 'masculin': 'M'}.get(_norm(donnees['sexe']), '')
+        if not sexe:
+            messages.append(f"Sexe : « {donnees['sexe']} » (attendu : F ou M).")
+    embauche = None
+    if donnees.get('date_embauche'):
+        embauche = _date_import(donnees['date_embauche'])
+        if embauche is None:
+            messages.append(f"Date d'embauche illisible : « {donnees['date_embauche']} » (attendu : JJ/MM/AAAA).")
     email = donnees.get('email', '')
     if email and ('@' not in email or ' ' in email):
         messages.append(f"E-mail invalide : « {email} ».")
@@ -275,7 +301,7 @@ def _appliquer_ligne(donnees, refs, date_effet, auteur, groupe_employe, deja_vus
         user = User(username=matricule.upper(), statut=statut or refs.actif, user_created=auteur, is_active=True)
         user.set_unusable_password()
     identite = {'nom': donnees.get('nom'), 'prenom': donnees.get('prenom'), 'email': email,
-                'contact': donnees.get('contact')}
+                'contact': donnees.get('contact'), 'sexe': sexe, 'date_embauche': embauche}
     for champ, valeur in identite.items():
         if valeur and getattr(user, champ) != valeur:
             setattr(user, champ, valeur)

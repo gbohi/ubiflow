@@ -31,6 +31,10 @@ class BaseModel(models.Model):
 class User(AbstractUser):
     CIVILITES = [('M', 'Monsieur'), ('Mme', 'Madame')]
     civilite = models.CharField(max_length=3, choices=CIVILITES, blank=True)
+    # Absences : public des types (maternité…), ancienneté et acquisition des congés
+    SEXES = [('F', 'Féminin'), ('M', 'Masculin')]
+    sexe = models.CharField(max_length=1, choices=SEXES, blank=True)
+    date_embauche = models.DateField(null=True, blank=True)
     nom = models.CharField(max_length=255)
     prenom = models.CharField(max_length=255)
     # contact sert à l'envoi du code SMS « mot de passe oublié »

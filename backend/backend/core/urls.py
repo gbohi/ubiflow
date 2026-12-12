@@ -18,6 +18,7 @@ urlpatterns = [
     path('api/api/', include('tresorerie.urls')),
     # Lot 6 : tableaux de bord
     path('api/api/', include('pilotage.urls')),
+    path('api/api/', include('absences.urls')),
 ]
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

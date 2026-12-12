@@ -500,6 +500,7 @@ def annuler(demande, user, motif, infos=None):
         demande.statut, demande.annulee_le, demande.motif_annulation = StatutDemande.ANNULEE, timezone.now(), motif
         demande.save()
         moteur.tracer(demande, 'annulation', auteur=user, motif=motif, infos=infos, instance=instance)
+        extensions.pour(demande.type_demande).apres_annulation(demande, infos)
     return demande
 
 
@@ -613,7 +614,12 @@ def retirer_document(doc, user, motif='', infos=None, _depuis_remplacement=False
 
 
 def peut_telecharger(doc, user):
-    return peut_voir(doc.demande, user)
+    if not peut_voir(doc.demande, user):
+        return False
+    if doc.demande.type_demande.famille == 'absence':
+        from absences.acces import voit_detail
+        return voit_detail(doc.demande, user)
+    return True
 
 
 # ═══════════════════════════════════════════════════════════════

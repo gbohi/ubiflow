@@ -365,13 +365,27 @@ class DemandeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
 
     @action(detail=True, methods=['get'])
     def historique(self, request, pk=None):
-        actions = self.get_object().actions.select_related(
+        demande = self.get_object()
+        actions = demande.actions.select_related(
             'auteur_reel', 'pour_compte_de', 'etape_instance__etape', 'instance')
-        return Response(ActionSerializer(actions, many=True).data)
+        data = ActionSerializer(actions, many=True).data
+        if demande.type_demande.famille == 'absence':
+            from absences.acces import voit_detail
+            if not voit_detail(demande, request.user):
+                for a in data:
+                    a['donnees'] = {}
+                    if a['type'] == 'document':
+                        a['motif'] = 'Pièce justificative (confidentielle)'
+        return Response(data)
 
     @action(detail=True, methods=['get'])
     def versions(self, request, pk=None):
-        return Response(VersionContenuSerializer(self.get_object().versions.all(), many=True).data)
+        demande = self.get_object()
+        if demande.type_demande.famille == 'absence':
+            from absences.acces import voit_detail
+            if not voit_detail(demande, request.user):
+                return Response([])
+        return Response(VersionContenuSerializer(demande.versions.all(), many=True).data)
 
     @action(detail=True, methods=['post'])
     def commentaires(self, request, pk=None):
