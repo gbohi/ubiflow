@@ -344,15 +344,18 @@
               <input id="ak-dd" type="date" class="form-control" [(ngModel)]="ficheCompteur.date_debut"></div>
             <div class="col-md-3 d-flex align-items-end"><div class="form-check form-switch">
               <input id="ak-ng" class="form-check-input" type="checkbox" [(ngModel)]="ficheCompteur.solde_negatif_autorise">
-              <label class="form-check-label" for="ak-ng">Solde négatif autorisé</label></div></div>
+              <label class="form-check-label" for="ak-ng">Solde négatif autorisé</label></div>
+              <div class="form-text">Le dépassement est signalé au lieu d'être bloquant ; le décompte continue.</div></div>
             <div class="col-md-4"><div class="form-check form-switch">
               <input id="ak-r" class="form-check-input" type="checkbox" [(ngModel)]="ficheCompteur.report_autorise">
               <label class="form-check-label" for="ak-r">Report du reliquat sur la période suivante</label></div></div>
             <div class="col-md-3"><label class="form-label" for="ak-rm">Report maximal (vide : illimité)</label>
               <input id="ak-rm" type="number" min="0" class="form-control" [(ngModel)]="ficheCompteur.report_max" [disabled]="!ficheCompteur.report_autorise"></div>
-            <div class="col-md-5 d-flex align-items-end"><div class="form-check form-switch">
+            <div class="col-md-5"><div class="form-check form-switch">
               <input id="ak-a" class="form-check-input" type="checkbox" [(ngModel)]="ficheCompteur.actif">
-              <label class="form-check-label" for="ak-a">Actif</label></div></div>
+              <label class="form-check-label" for="ak-a">Actif (soldes gérés)</label></div>
+              <div class="form-text">Désactivé : plus de droits générés, de contrôle du solde ni de décompte pour les types liés ;
+                les demandes restent possibles. Les mouvements passés sont conservés et reprennent effet à la réactivation.</div></div>
             <div class="col-12"><h6 class="border-bottom pb-1 mb-2">Majorations d'ancienneté <small class="text-muted">(jours ajoutés par période, palier le plus élevé atteint)</small></h6>
               @for (m of ficheCompteur.majorations; track $index) {
                 <div class="d-flex gap-2 align-items-center mb-2">

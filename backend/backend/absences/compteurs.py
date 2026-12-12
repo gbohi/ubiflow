@@ -164,7 +164,8 @@ def decompter(demande, auteur=None):
     """Absence approuvée : prise sur le compteur de son type (période en cours)."""
     a = (demande.donnees or {}).get('absence') or {}
     compteur = _compteur(a)
-    if compteur is None or MouvementCompteur.objects.filter(demande=demande, nature='prise').exists():
+    if compteur is None or not compteur.actif \
+            or MouvementCompteur.objects.filter(demande=demande, nature='prise').exists():
         return
     d = timezone.localdate()
     actualiser(demande.demandeur, compteur, d)

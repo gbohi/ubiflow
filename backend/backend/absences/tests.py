@@ -261,6 +261,20 @@ class SoldesEtRepriseTests(AbsenceBase):
         self.assertLessEqual(apres, D('-3') + D('5'))    # le congé de 3 jours est bien postérieur
         self.assertEqual(D(compteurs.situation(self.agent, c, auj)['solde']), D('20') + apres)
 
+    def test_compteur_desactive_ni_controle_ni_decompte(self):
+        c = CompteurAbsence.objects.get(code='conges')
+        c.actif = False
+        c.save()
+        TypeAbsence.objects.filter(compteur=c).update(validation_hierarchique=False, validation_rh=False)
+        t = TypeAbsence.objects.filter(compteur=c, actif=True, mode_saisie='demande').first()
+        debut = timezone.localdate() + timedelta(days=60)
+        # Durée bien au-delà de tout solde : acceptée puisque les soldes ne sont pas gérés
+        pk = self.creer_absence(t.categorie, type_absence=t.code, debut=str(debut), fin=str(debut + timedelta(days=45)))
+        self.soumettre(pk)
+        self.assertFalse(MouvementCompteur.objects.filter(demande_id=pk).exists())
+        self.en(self.agent)
+        self.assertNotIn('conges', [s['compteur'] for s in self.client.get('/api/api/absences/soldes/').data])
+
     def test_actualisation_planifiee(self):
         from . import suivi
         n, _ = suivi.traiter()
