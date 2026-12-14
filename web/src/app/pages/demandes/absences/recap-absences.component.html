@@ -1,0 +1,143 @@
+<div class="lst">
+  <app-page-entete [titre]="titre" icone="ri-list-unordered" [fil]="[{label: 'Mes absences', lien: '/absences'}]"
+                   [sousTitre]="'Jours d\'absence sur la période, en jours ouvrables' + (recap?.portee === 'equipe' ? ' — vous et votre équipe' : '')">
+    <a routerLink="/absences/calendrier" class="btn-ubi"><i class="ri-calendar-2-line"></i><span class="pe-lib">Calendrier</span></a>
+  </app-page-entete>
+
+  <div class="card mb-3"><div class="card-body">
+    <div class="row g-2 align-items-end">
+      <div class="col-6 col-md-2"><label class="form-label small" for="r-du">Du</label>
+        <input id="r-du" type="date" class="form-control form-control-sm" [(ngModel)]="filtres.du" (change)="charger()"></div>
+      <div class="col-6 col-md-2"><label class="form-label small" for="r-au">Au</label>
+        <input id="r-au" type="date" class="form-control form-control-sm" [(ngModel)]="filtres.au" (change)="charger()"></div>
+      @if (recap && recap.portee !== 'soi') {
+        <div class="col-md-3"><label class="form-label small" for="r-dep">Département</label>
+          <select id="r-dep" class="form-select form-select-sm" [(ngModel)]="filtres.departement" (ngModelChange)="charger()">
+            <option [ngValue]="null">Tous</option>
+            @for (d of departements; track d.id) { <option [ngValue]="d.id">{{ d.libelle_service }}</option> }
+          </select></div>
+        <div class="col-md-3"><label class="form-label small" for="r-q">Salarié</label>
+          <input id="r-q" type="search" class="form-control form-control-sm" placeholder="Nom ou matricule"
+                 [(ngModel)]="filtres.search" (keyup.enter)="charger()" (search)="charger()"></div>
+      }
+      <div class="col-md-2"><label class="form-label small" for="r-cat">Catégorie</label>
+        <select id="r-cat" class="form-select form-select-sm" [(ngModel)]="filtres.categorie" (ngModelChange)="changerCategorie()">
+          <option [ngValue]="null">Toutes</option>
+          @for (c of categories; track c.id) { <option [ngValue]="c.id">{{ c.libelle }}</option> }
+        </select></div>
+      <div class="col-md-3"><label class="form-label small" for="r-type">Type d'absence</label>
+        <select id="r-type" class="form-select form-select-sm" [(ngModel)]="filtres.type_absence" (ngModelChange)="charger()">
+          <option value="">Tous</option>
+          @for (t of typesFiltres; track t.id) { <option [value]="t.code">{{ t.libelle }}</option> }
+        </select></div>
+      <div class="col-md-2"><label class="form-label small" for="r-rem">Rémunération</label>
+        <select id="r-rem" class="form-select form-select-sm" [(ngModel)]="filtres.remuneration" (ngModelChange)="charger()">
+          <option value="">Toutes</option>
+          @for (x of ref?.remunerations ?? []; track x.code) { <option [value]="x.code">{{ x.libelle }}</option> }
+        </select></div>
+      <div class="col-md-auto d-flex flex-wrap gap-3 pb-1">
+        <div class="form-check"><input id="r-val" type="checkbox" class="form-check-input" [(ngModel)]="filtres.en_validation" (ngModelChange)="charger()">
+          <label class="form-check-label small" for="r-val">Inclure les absences en validation</label></div>
+        @if (recap && recap.portee !== 'soi') {
+          <div class="form-check"><input id="r-tous" type="checkbox" class="form-check-input" [(ngModel)]="filtres.tous" (ngModelChange)="charger()">
+            <label class="form-check-label small" for="r-tous">Afficher les salariés sans absence</label></div>
+        }
+      </div>
+      <div class="col-md-auto ms-auto"><button type="button" class="btn btn-sm btn-light" (click)="reinitialiser()">
+        <i class="ri-filter-off-line me-1"></i>Réinitialiser</button></div>
+    </div>
+    @if (filtres.type_absence || filtres.remuneration) {
+      @if (recap?.portee === 'equipe') { <div class="form-text">Les absences confidentielles ne sont retenues par ces filtres que pour vous.</div> }
+    }
+  </div></div>
+
+  @if (erreur) { <div class="alert alert-danger">{{ erreur }}</div> }
+
+  @if (recap && recap.portee !== 'soi') {
+    <div class="lst-carte">
+      <div class="lst-barre d-flex flex-wrap align-items-center gap-3">
+        <span><b>{{ recap.total.salaries }}</b> salarié(s) absent(s) · <b>{{ recap.total.nombre }}</b> absence(s) ·
+          <b>{{ nombre(recap.total.jours) }}</b> jour(s)</span>
+        @if (chargement) { <span class="spinner-border spinner-border-sm text-primary"></span> }
+        <div class="ms-auto"><app-export-liste [titre]="titre + ' du ' + (filtres.du | date:'dd/MM/yyyy') + ' au ' + (filtres.au | date:'dd/MM/yyyy')"
+                                               [lignes]="lignesExport" [colonnes]="colonnesExport"></app-export-liste></div>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 lst-table" data-test="recap-salaries">
+          <thead><tr>
+            <th role="button" (click)="trier('nom')">Salarié @if (tri.champ === 'nom') { <i [class]="tri.sens === 1 ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'"></i> }</th>
+            <th role="button" (click)="trier('departement')">Département @if (tri.champ === 'departement') { <i [class]="tri.sens === 1 ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'"></i> }</th>
+            <th class="text-end" role="button" (click)="trier('nombre')">Absences @if (tri.champ === 'nombre') { <i [class]="tri.sens === 1 ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'"></i> }</th>
+            <th class="text-end" role="button" (click)="trier('jours')">Jours @if (tri.champ === 'jours') { <i [class]="tri.sens === 1 ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'"></i> }</th>
+            <th class="text-end" role="button" (click)="trier('en_validation')">Dont en validation</th>
+            @if (recap.paie) { <th class="text-end" role="button" (click)="trier('non_remuneres')">Dont non rémunérés</th> }
+            <th></th>
+          </tr></thead>
+          <tbody>
+            @for (l of lignes; track l.id) {
+              <tr role="button" (click)="ouvrir(l)">
+                <td data-label="Salarié"><b>{{ l.nom }}</b>@if (l.moi) { <span class="text-muted"> (moi)</span> }<div class="small text-muted">{{ l.matricule }}</div></td>
+                <td data-label="Département">{{ l.departement || '—' }}</td>
+                <td data-label="Absences" class="text-end">{{ l.nombre }}</td>
+                <td data-label="Jours" class="text-end"><b>{{ nombre(l.jours) }}</b></td>
+                <td data-label="En validation" class="text-end">{{ +l.en_validation ? nombre(l.en_validation) : '—' }}</td>
+                @if (recap.paie) { <td data-label="Non rémunérés" class="text-end">{{ l.non_remuneres !== null && +l.non_remuneres ? nombre(l.non_remuneres) : '—' }}</td> }
+                <td class="text-end"><i class="ri-arrow-right-s-line text-muted"></i></td>
+              </tr>
+            } @empty { <tr><td [attr.colspan]="recap.paie ? 7 : 6"><div class="lst-vide"><i class="ri-calendar-check-line"></i><h5>Aucune absence sur la période</h5></div></td></tr> }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
+  @if (recap?.portee === 'soi') {
+    <div class="lst-carte">
+      <ng-container *ngTemplateOutlet="listeAbsences"></ng-container>
+    </div>
+  }
+</div>
+
+<div bsModal #detailModal="bs-modal" class="modal fade">
+  <div class="modal-dialog modal-xl"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Absences — {{ detail?.salarie?.nom }}</h5>
+      <button type="button" class="btn-close" aria-label="Fermer" (click)="detailModal.hide()"></button></div>
+    <div class="modal-body p-0">
+      @if (!detail) { <div class="text-center p-4"><span class="spinner-border text-primary"></span></div> }
+      @else { <ng-container *ngTemplateOutlet="listeAbsences"></ng-container> }
+    </div>
+  </div></div>
+</div>
+
+<ng-template #listeAbsences>
+  @if (detail; as d) {
+    <div class="lst-barre d-flex flex-wrap align-items-center gap-3">
+      <span>{{ d.salarie.matricule }} · {{ d.salarie.departement || '—' }} · du {{ d.du | date:'dd/MM/yyyy' }} au {{ d.au | date:'dd/MM/yyyy' }} :
+        <b>{{ d.absences.length }}</b> absence(s), <b>{{ nombre(d.total) }}</b> jour(s) ouvrable(s)</span>
+      <div class="ms-auto"><app-export-liste [titre]="'Absences de ' + d.salarie.nom" [lignes]="lignesDetailExport" [colonnes]="colonnesDetailExport"></app-export-liste></div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle mb-0 lst-table" data-test="recap-detail">
+        <thead><tr><th>Absence</th><th>Période</th><th class="text-end">Durée</th><th class="text-end">Jours sur la période</th>
+          @if (d.paie) { <th>Rémunération</th><th class="text-end">Non rémunérés</th> }<th>Statut</th></tr></thead>
+        <tbody>
+          @for (a of d.absences; track a.id) {
+            <tr>
+              <td data-label="Absence"><a [routerLink]="['/demandes', a.id]" (click)="detailModal.hide()">{{ a.reference }}</a>
+                <div>{{ a.libelle }}@if (a.confidentiel) { <i class="ri-lock-line ms-1 text-muted" title="Type confidentiel"></i> }
+                  @if (a.constat) { <span class="badge bg-warning-subtle text-warning-emphasis ms-1">constatée</span> }</div></td>
+              <td data-label="Période">{{ a.debut | date:'dd/MM/yyyy' }}@if (a.debut_moment === 'apres_midi') { <small> après-midi</small> }
+                → {{ a.fin | date:'dd/MM/yyyy' }}@if (a.fin_moment === 'midi') { <small> midi</small> }</td>
+              <td data-label="Durée" class="text-end">{{ nombre(a.duree) }} <small class="text-muted">{{ (a.unite_libelle || '') | lowercase }}(s)</small></td>
+              <td data-label="Sur la période" class="text-end"><b>{{ nombre(a.jours_periode) }}</b></td>
+              @if (d.paie) { <td data-label="Rémunération">{{ a.remuneration || '—' }}</td>
+                <td data-label="Non rémunérés" class="text-end">{{ a.non_remuneres !== null && +a.non_remuneres ? nombre(a.non_remuneres) : '—' }}</td> }
+              <td data-label="Statut"><span class="badge" [class.bg-success-subtle]="a.statut !== 'en_validation'" [class.text-success]="a.statut !== 'en_validation'"
+                  [class.bg-warning-subtle]="a.statut === 'en_validation'" [class.text-warning-emphasis]="a.statut === 'en_validation'">{{ a.statut_libelle }}</span></td>
+            </tr>
+          } @empty { <tr><td [attr.colspan]="d.paie ? 7 : 5"><div class="lst-vide"><i class="ri-calendar-check-line"></i><h5>Aucune absence sur la période</h5></div></td></tr> }
+        </tbody>
+      </table>
+    </div>
+  }
+</ng-template>

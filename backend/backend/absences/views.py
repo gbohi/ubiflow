@@ -20,7 +20,7 @@ from demandes.services import peut_voir
 from demandes.views import _JournalMixin
 from workflow.erreurs import ErreurMetier, Interdit
 
-from . import calendrier, compteurs, constats, equipe, rapports, regles, reprise
+from . import calendrier, compteurs, constats, equipe, rapports, recap, regles, reprise
 from .acces import est_rh, peut_parametrer
 from .models import CompteurAbsence, ParametresAbsence, TypeAbsence
 from .serializers import (CategorieAbsenceSerializer, CompteurAbsenceSerializer, ParametresAbsenceSerializer,
@@ -340,3 +340,29 @@ class StatistiquesView(APIView):
         _exiger_rh(request)
         du, au = _periode(request)
         return Response(rapports.statistiques(du, au, request.query_params.get('departement') or None))
+
+
+def _filtres_recap(request):
+    p = request.query_params
+    oui = lambda k: p.get(k) in ('1', 'true', 'oui')
+    return {'departement': p.get('departement') or None, 'categorie': p.get('categorie') or None,
+            'type_absence': p.get('type_absence') or None, 'remuneration': p.get('remuneration') or None,
+            'search': p.get('search') or '', 'en_validation': oui('en_validation'), 'tous': oui('tous')}
+
+
+class RecapitulatifView(APIView):
+    """Total des jours d'absence par salarié (RH : tous ; N+1 : son équipe ; salarié : lui-même)."""
+    permission_classes = [IsAuthenticated, ModuleActif]
+
+    def get(self, request):
+        du, au = _periode(request)
+        return Response(recap.recapitulatif(request.user, du, au, _filtres_recap(request)))
+
+
+class RecapitulatifSalarieView(APIView):
+    """Absences d'un salarié du périmètre sur la période (mêmes filtres)."""
+    permission_classes = [IsAuthenticated, ModuleActif]
+
+    def get(self, request, pk):
+        du, au = _periode(request)
+        return Response(recap.detail(request.user, pk, du, au, _filtres_recap(request)))

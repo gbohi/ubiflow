@@ -14,6 +14,7 @@ import '../demandes/absence_saisie.dart';
 import '../demandes/demande_detail_screen.dart';
 import '../demandes/nouvelle_demande_screen.dart';
 import 'calendrier_absences_screen.dart';
+import 'recap_absences_screen.dart';
 
 String dateJour(dynamic iso) {
   final d = DateTime.tryParse('${iso ?? ''}');
@@ -76,6 +77,10 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
     return Scaffold(
       body: Column(children: [
         EnTeteMarine(titre: 'Mes absences', sousTitre: 'Soldes, mouvements et calendrier', actions: [
+          EnTeteBouton(
+              icone: Icons.format_list_numbered_rounded,
+              tooltip: "Jours d'absence",
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RecapAbsencesScreen()))),
           EnTeteBouton(
               icone: Icons.calendar_month_outlined,
               tooltip: "Calendrier de l'équipe",

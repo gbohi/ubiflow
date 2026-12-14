@@ -1202,6 +1202,18 @@ rémunérés), synthèse par salarié, paramètres de l'export ; absences en
 validation incluses sur option. Format à aligner sur le modèle de la paie
 dès qu'il sera fourni.
 
+**Jours d'absence par salarié** (menu Absences › Jours d'absence ; mobile :
+Mes absences) : total des jours d'absence de la période par salarié (nombre
+d'absences, jours, dont en validation, dont non rémunérés), triable et
+exportable ; un clic ouvre la liste des absences du salarié (dates, durée,
+jours sur la période, rémunération, statut, lien vers la demande). Filtres :
+période, département, salarié, catégorie, type, rémunération, absences en
+validation, salariés sans absence. Portée : RH tous les salariés, N+1
+lui-même et son équipe en cascade, salarié lui-même. Pour le N+1, une absence
+confidentielle n'apparaît que sous sa catégorie et ne ressort pas des filtres
+par type ou rémunération ; les jours non rémunérés ne sont montrés qu'aux RH et
+au salarié. Jours en jours ouvrables, comme les statistiques.
+
 **Statistiques** (RH) : en jours ouvrables, taux d'absentéisme = jours
 d'absence ÷ (jours ouvrables × effectif), répartition par catégorie, type,
 département, salarié (les 20 plus absents) et mois, exportables.

@@ -88,6 +88,28 @@ export interface Statistiques {
   par_mois: { libelle: string; jours: string; taux: string }[];
 }
 
+export interface FiltresRecap {
+  du: string; au: string; departement?: number | null; categorie?: number | null; type_absence?: string;
+  remuneration?: string; search?: string; en_validation?: boolean; tous?: boolean;
+}
+export interface LigneRecap {
+  id: number; matricule: string; nom: string; departement: string; moi: boolean; nombre: number; jours: string;
+  en_validation: string; non_remuneres: string | null;
+}
+export interface Recapitulatif {
+  du: string; au: string; unite: string; portee: 'rh' | 'equipe' | 'soi'; paie: boolean; lignes: LigneRecap[];
+  total: { salaries: number; nombre: number; jours: string };
+}
+export interface AbsenceRecap {
+  id: number; reference: string; categorie: string; libelle: string; confidentiel: boolean; debut: string; fin: string;
+  debut_moment: string; fin_moment: string; duree: string; unite_libelle: string; jours_periode: string;
+  remuneration: string; non_remuneres: string | null; constat: boolean; statut: string; statut_libelle: string;
+}
+export interface RecapSalarie {
+  salarie: { id: number; matricule: string; nom: string; departement: string };
+  du: string; au: string; paie: boolean; absences: AbsenceRecap[]; total: string;
+}
+
 export interface ResultatAbsence {
   absence: any | null; erreurs: string[]; signalements: string[]; solde: Solde | null; champs: Record<string, string>;
 }
@@ -187,6 +209,23 @@ export class AbsencesService {
   exportPaie(du: string, au: string, departement?: number | null, enValidation = false): Observable<Blob> {
     return this.http.get(`${this.api}/absences/export-paie/`, { responseType: 'blob',
       params: { du, au, ...(departement ? { departement } : {}), ...(enValidation ? { en_validation: 1 } : {}) } });
+  }
+  recapitulatif(f: FiltresRecap): Observable<Recapitulatif> {
+    return this.http.get<Recapitulatif>(`${this.api}/absences/recapitulatif/`, { params: this.paramsRecap(f) });
+  }
+  recapitulatifSalarie(id: number, f: FiltresRecap): Observable<RecapSalarie> {
+    return this.http.get<RecapSalarie>(`${this.api}/absences/recapitulatif/${id}/`, { params: this.paramsRecap(f) });
+  }
+  private paramsRecap(f: FiltresRecap): HttpParams {
+    let p = new HttpParams().set('du', f.du).set('au', f.au);
+    if (f.departement) p = p.set('departement', f.departement);
+    if (f.categorie) p = p.set('categorie', f.categorie);
+    if (f.type_absence) p = p.set('type_absence', f.type_absence);
+    if (f.remuneration) p = p.set('remuneration', f.remuneration);
+    if (f.search?.trim()) p = p.set('search', f.search.trim());
+    if (f.en_validation) p = p.set('en_validation', 1);
+    if (f.tous) p = p.set('tous', 1);
+    return p;
   }
   statistiques(du: string, au: string, departement?: number | null): Observable<Statistiques> {
     return this.http.get<Statistiques>(`${this.api}/absences/statistiques/`, { params: { du, au, ...(departement ? { departement } : {}) } });

@@ -19,4 +19,6 @@ urlpatterns = [path('absences/parametres/', views.ParametresAbsenceView.as_view(
                path('absences/a-regulariser/', views.ARegulariserView.as_view()),
                path('absences/calendrier/', views.CalendrierView.as_view()),
                path('absences/export-paie/', views.ExportPaieView.as_view()),
-               path('absences/statistiques/', views.StatistiquesView.as_view())] + router.urls
+               path('absences/statistiques/', views.StatistiquesView.as_view()),
+               path('absences/recapitulatif/', views.RecapitulatifView.as_view()),
+               path('absences/recapitulatif/<int:pk>/', views.RecapitulatifSalarieView.as_view())] + router.urls

@@ -20,6 +20,7 @@ export const MENU: MenuItem[] = [
     { id: 40, module: 'absences', label: 'Absences', isTitle: true },
     { id: 41, module: 'absences', label: 'Mes absences', icon: 'ri-calendar-check-line', link: '/absences' },
     { id: 42, module: 'absences', label: 'Calendrier des absences', icon: 'ri-calendar-2-line', link: '/absences/calendrier' },
+    { id: 44, module: 'absences', label: 'Jours d\'absence', icon: 'ri-list-unordered', link: '/absences/par-salarie' },
     { id: 43, module: 'absences', label: 'Suivi des absences', icon: 'ri-user-settings-line', link: '/absences/suivi', roles: ROLES_RH },
     { id: 15, label: 'Trésorerie', isTitle: true, roles: TRESORERIE },
     { id: 16, label: 'À payer', icon: 'ri-wallet-3-line', link: '/tresorerie/a-payer', roles: TRESORERIE },

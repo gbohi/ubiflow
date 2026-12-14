@@ -25,13 +25,14 @@ import { MesAbsencesComponent } from './absences/mes-absences.component';
 import { CalendrierAbsencesComponent } from './absences/calendrier-absences.component';
 import { ConstaterAbsenceComponent } from './absences/constater-absence.component';
 import { SuiviRhComponent } from './absences/suivi-rh.component';
+import { RecapAbsencesComponent } from './absences/recap-absences.component';
 
 @NgModule({
   declarations: [
     ChampsDemandeComponent, MesDemandesComponent, NouvelleDemandeComponent, DemandeDetailComponent,
     AValiderComponent, DelegationsComponent, MissionFormComponent, AbsenceFormComponent, RecapMissionComponent,
     PaiementModalComponent, APayerComponent, ReversementsComponent, ClotureMissionComponent, CloturesComponent, PreferencesComponent,
-    MesAbsencesComponent, CalendrierAbsencesComponent, ConstaterAbsenceComponent, SuiviRhComponent,
+    MesAbsencesComponent, CalendrierAbsencesComponent, ConstaterAbsenceComponent, SuiviRhComponent, RecapAbsencesComponent,
   ],
   imports: [CommonModule, FormsModule, SharedModule, ModalModule.forRoot(), NgSelectModule, DemandesRoutingModule],
   exports: [ChampsDemandeComponent],

@@ -20,6 +20,14 @@ from .models import CompteurAbsence, MouvementCompteur, ParametresAbsence, TypeA
 D = Decimal
 
 
+def jour_ouvrable_passe():
+    """Dernier jour ouvrable avant aujourd'hui (ni dimanche ni férié) : les tests ne dépendent pas du jour où ils tournent."""
+    j = timezone.localdate() - timedelta(days=1)
+    while not calendrier.duree(j, j, 'ouvrable'):
+        j -= timedelta(days=1)
+    return j
+
+
 def lundi_prochain(semaines=2):
     d = timezone.localdate() + timedelta(weeks=semaines)
     return d - timedelta(days=d.weekday())
@@ -144,7 +152,7 @@ class CircuitAbsenceTests(AbsenceBase):
 
 class ConfidentialiteTests(AbsenceBase):
     def test_type_medical_masque_au_n1(self):
-        debut = timezone.localdate() - timedelta(days=1)
+        debut = jour_ouvrable_passe()
         pk = self.creer_absence(self.abs02, type_absence='maladie', debut=str(debut), fin=str(debut),
                                 motif='Paludisme')
         self.soumettre(pk)
@@ -289,7 +297,7 @@ class ConstatTests(AbsenceBase):
 
     def constater(self, user, attendu=201, **absence):
         self.en(user)
-        hier = timezone.localdate() - timedelta(days=1)
+        hier = jour_ouvrable_passe()
         r = self.client.post('/api/api/absences/constats/', {'salarie': self.agent.pk, 'absence': {
             'type_absence': 'absence_injustifiee', 'debut': str(hier), 'fin': str(hier), **absence}}, format='json')
         self.assertEqual(r.status_code, attendu, r.data)
@@ -304,7 +312,7 @@ class ConstatTests(AbsenceBase):
         self.en(self.agent)
         self.assertEqual(self.client.get('/api/api/absences/a-regulariser/').data[0]['id'], constat.pk)
         # Régularisation : absence justifiée sur la même journée (chevauchement toléré avec le constat)
-        hier = str(timezone.localdate() - timedelta(days=1))
+        hier = str(jour_ouvrable_passe())
         TypeAbsence.objects.filter(code='autorisation_personnelle').update(validation_rh=False)
         pk = self.creer_absence(TypeDemande.objects.get(code='ABS05'), type_absence='autorisation_personnelle',
                                 debut=hier, fin=hier, regularise=constat.pk)
@@ -315,13 +323,13 @@ class ConstatTests(AbsenceBase):
     def test_regularisation_hors_delai(self):
         c = self.constater(self.chef)
         Demande.objects.filter(pk=c['id']).update(soumise_le=timezone.now() - timedelta(days=10))
-        hier = str(timezone.localdate() - timedelta(days=1))
+        hier = str(jour_ouvrable_passe())
         pk = self.creer_absence(TypeDemande.objects.get(code='ABS05'), type_absence='autorisation_personnelle',
                                 debut=hier, fin=hier, regularise=c['id'])
         self.assertIn('délai de régularisation', str(self.soumettre(pk, attendu=400)))
 
     def test_apercu_et_fiche_du_constat(self):
-        hier = str(timezone.localdate() - timedelta(days=1))
+        hier = str(jour_ouvrable_passe())
         saisie = {'type_absence': 'absence_injustifiee', 'debut': hier, 'fin': hier}
         # Aperçu du calcul par le N+1 pour son collaborateur, en mode constat ; refusé à un tiers
         self.en(self.chef)
@@ -350,7 +358,7 @@ class ConstatTests(AbsenceBase):
 
 class CalendrierEquipeTests(AbsenceBase):
     def test_equipe_voit_et_confidentialite(self):
-        debut = timezone.localdate() - timedelta(days=1)
+        debut = jour_ouvrable_passe()
         pk = self.creer_absence(self.abs02, type_absence='maladie', debut=str(debut), fin=str(debut))
         self.soumettre(pk)
         du = str(debut.replace(day=1))
@@ -464,3 +472,40 @@ class ActivationTests(AbsenceBase):
         self.assertEqual(self.client.get('/api/api/absences/soldes/').status_code, 403)
         self.assertEqual(self.client.get('/api/api/absences/calendrier/').status_code, 200)
         self.assertFalse(self.client.get('/api/api/absences/referentiel/').data['soldes_actifs'])
+
+
+class RecapitulatifTests(AbsenceBase):
+    def test_portees_detail_et_confidentialite(self):
+        TypeAbsence.objects.filter(code='maladie').update(validation_hierarchique=False, validation_rh=False)
+        j = jour_ouvrable_passe()
+        pk = self.creer_absence(self.abs02, type_absence='maladie', debut=str(j), fin=str(j))
+        self.soumettre(pk)
+        q = f'du={j}&au={j}'
+        url = '/api/api/absences/recapitulatif/'
+        # Le salarié : lui-même, avec les jours non rémunérés
+        self.en(self.agent)
+        r = self.client.get(f'{url}?{q}').data
+        self.assertEqual((r['portee'], [x['id'] for x in r['lignes']]), ('soi', [self.agent.pk]))
+        self.assertEqual(D(r['lignes'][0]['jours']), D('1'))
+        self.assertIsNotNone(r['lignes'][0]['non_remuneres'])
+        # Le N+1 : son équipe ; type confidentiel masqué, pas de donnée de paie
+        self.en(self.chef)
+        r = self.client.get(f'{url}?{q}').data
+        self.assertEqual(r['portee'], 'equipe')
+        ligne = next(x for x in r['lignes'] if x['id'] == self.agent.pk)
+        self.assertIsNone(ligne['non_remuneres'])
+        d = self.client.get(f'{url}{self.agent.pk}/?{q}').data
+        self.assertEqual((d['absences'][0]['libelle'], d['absences'][0]['confidentiel']), (self.abs02.libelle, True))
+        r = self.client.get(f'{url}?{q}&type_absence=maladie').data
+        self.assertNotIn(self.agent.pk, [x['id'] for x in r['lignes']])
+        self.assertIn(self.agent.pk, [x['id'] for x in self.client.get(f'{url}?{q}&tous=1').data['lignes']])
+        # Un collègue hors de la chaîne hiérarchique : refusé
+        self.en(self.autre)
+        self.assertEqual(self.client.get(f'{url}{self.agent.pk}/?{q}').status_code, 403)
+        # Les RH : tout le monde, détail complet, filtre par type
+        self.en(self.rh)
+        r = self.client.get(f'{url}?{q}&type_absence=maladie').data
+        self.assertEqual((r['portee'], [x['id'] for x in r['lignes']]), ('rh', [self.agent.pk]))
+        d = self.client.get(f'{url}{self.agent.pk}/?{q}').data
+        self.assertEqual(d['absences'][0]['libelle'], 'Maladie ordinaire')
+        self.assertEqual(D(d['total']), D('1'))

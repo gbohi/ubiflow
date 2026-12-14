@@ -17,6 +17,7 @@ import { MesAbsencesComponent } from './absences/mes-absences.component';
 import { CalendrierAbsencesComponent } from './absences/calendrier-absences.component';
 import { ConstaterAbsenceComponent } from './absences/constater-absence.component';
 import { SuiviRhComponent } from './absences/suivi-rh.component';
+import { RecapAbsencesComponent } from './absences/recap-absences.component';
 import { ROLES_RH } from 'src/app/core/helpers/roles';
 import { RoleGuard } from 'src/app/core/guards/role.guard';
 import { ROLES_TRESORERIE } from 'src/app/core/services/tresorerie/tresorerie.service';
@@ -37,6 +38,8 @@ const routes: Routes = [
   { path: 'demandes/:id', component: DemandeDetailComponent, title: 'Demande | UbiFlow' },
   { path: 'absences', component: MesAbsencesComponent, canActivate: [moduleAbsences], title: 'Mes absences | UbiFlow' },
   { path: 'absences/calendrier', component: CalendrierAbsencesComponent, canActivate: [moduleAbsences], title: 'Calendrier des absences | UbiFlow' },
+  { path: 'absences/par-salarie', component: RecapAbsencesComponent, canActivate: [moduleAbsences],
+    title: 'Absences par salarié | UbiFlow' },
   { path: 'absences/constater', component: ConstaterAbsenceComponent, canActivate: [moduleAbsences], title: 'Constater une absence | UbiFlow' },
   { path: 'absences/suivi', component: SuiviRhComponent, canActivate: [moduleAbsences, RoleGuard], data: { roles: ROLES_RH },
     title: 'Suivi des absences | UbiFlow' },

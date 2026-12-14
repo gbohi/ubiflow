@@ -43,6 +43,13 @@ class AbsencesService {
   /// Absences constatées que je peux encore régulariser
   Future<List<Map<String, dynamic>>> aRegulariser() async => _liste((await apiClient.get('/absences/a-regulariser/')).data);
 
+  /// Jours d'absence par salarié (RH : tous ; N+1 : son équipe ; salarié : lui-même)
+  Future<Map<String, dynamic>> recapitulatif(Map<String, dynamic> filtres) async => Map<String, dynamic>.from(
+      (await apiClient.get('/absences/recapitulatif/', params: filtres)).data as Map);
+
+  Future<Map<String, dynamic>> recapitulatifSalarie(int id, Map<String, dynamic> filtres) async =>
+      Map<String, dynamic>.from((await apiClient.get('/absences/recapitulatif/$id/', params: filtres)).data as Map);
+
   /// Calendrier des absences visibles (son équipe selon le paramétrage, tous pour les RH)
   Future<Map<String, dynamic>> calendrier(String du, String au) async => Map<String, dynamic>.from(
       (await apiClient.get('/absences/calendrier/', params: {'du': du, 'au': au})).data as Map);
